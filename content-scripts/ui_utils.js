@@ -2,7 +2,7 @@ import * as utils from "./utils.js"
 import * as db from './db_access.js'
 
 // The node that will be observed for mutations
-export const alwaysPresentNode = document.querySelector("div.wrapper")
+export const alwaysPresentNode = document.querySelector("body")
 
 export function nextMatching(el, selector) {
     let sib = el.nextElementSibling

@@ -163,7 +163,6 @@ browser.runtime.onMessage.addListener((message) => {
     dispatchWork(message)
     return true;
 });
-
 // Start observing once
 universalObserver.observe(uiUtils.alwaysPresentNode, observationConfig);
 

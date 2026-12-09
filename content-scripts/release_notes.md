@@ -100,3 +100,6 @@
 
 # 6.7.2
 - Fixed training simulation button on the player profile (not showing after Scout button was removed in some scenarios)
+
+# 6.7.3
+- Made the <body> node the `alwaysPresentNode` to fix the extension after 06.12.2026 pudate
