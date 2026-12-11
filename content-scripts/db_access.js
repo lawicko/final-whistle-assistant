@@ -67,6 +67,10 @@ export function getMatchPlayersForPlayer(id) {
     return browser.runtime.sendMessage({ type: "getMatchPlayersForPlayer", id });
 }
 
+export function getMatchPlayersForMatch(id) {
+    return browser.runtime.sendMessage({ type: "getMatchPlayersForMatch", id });
+}
+
 export function bulkPutMatchPlayers(matchPlayers) {
     return browser.runtime.sendMessage({ type: "bulkPutMatchPlayers", matchPlayers: matchPlayers });
 }

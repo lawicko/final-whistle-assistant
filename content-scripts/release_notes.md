@@ -103,3 +103,9 @@
 
 # 6.7.3
 - Made the <body> node the `alwaysPresentNode` to fix the extension after 06.12.2026 pudate
+
+# 7.0.0
+- New match analyzer: the match report is parsed into a structured event model (all event types, including extra time, penalty shootouts, offside and in-match penalties) and rendered as a filterable timeline on the analysis page
+- Over/underperformance engine: report actions are judged against the skills and form collected for each player, with support for hidden skills (approximations) and dated snapshots picked per match date
+- Performance tab lists every match-day player for both teams, grouped by club (with flags); players without judged actions are marked with 0 actions
+- Missing-skills popup on the match page: opens the profiles of every match-day player whose skills or form are not collected yet; the Analyze button appears once collection is complete (or the popup is dismissed)

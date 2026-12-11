@@ -26,3 +26,99 @@ body {
 a {
   color: #95bb79;
 }
+details > summary {
+    cursor: pointer;
+}
+
+.ma-marker {
+    font-weight: 700;
+    color: #d6c096;
+}
+
+.ma-step {
+    padding-left: 1.5rem;
+}
+
+#performanceSection {
+    margin-top: 1rem;
+}
+
+#performanceSection h2 {
+    font-size: 1.1rem;
+    margin: 0 0 0.5rem 0;
+}
+
+#performanceTable {
+    border-collapse: collapse;
+}
+
+#performanceTable th,
+#performanceTable td {
+    border: 1px solid #ffffff33;
+    padding: 0.25rem 0.75rem;
+    text-align: left;
+}
+
+#performanceTable td:not(:first-child),
+#performanceTable th:not(:first-child) {
+    text-align: center;
+}
+
+#tabBar {
+    margin-bottom: 0.75rem;
+}
+
+.ma-tab-button {
+    background: transparent;
+    border: 1px solid #ffffff44;
+    color: inherit;
+    padding: 0.35rem 1.25rem;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.ma-tab-button.active {
+    background: #ffffff22;
+    font-weight: 700;
+}
+
+.performanceTable {
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+}
+
+.performanceTable th,
+.performanceTable td {
+    border: 1px solid #ffffff33;
+    padding: 0.25rem 0.75rem;
+    text-align: left;
+}
+
+.performanceTable td:not(:nth-child(-n+2)),
+.performanceTable th:not(:nth-child(-n+2)) {
+    text-align: center;
+}
+
+.performancePlayer {
+    margin-bottom: 0.4rem;
+}
+
+.performancePlayer > summary {
+    cursor: pointer;
+    padding: 0.15rem 0;
+}
+
+.performanceNoData {
+    opacity: 0.7;
+    font-style: italic;
+    margin-bottom: 0.5rem;
+}
+
+/* Club flag next to the team headings (game markup "flag flag-xx" is
+   translated to the vendored flag-icons "fi fi-xx", which provides the
+   artwork and sizing). */
+.clubFlag {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 0.25rem;
+}

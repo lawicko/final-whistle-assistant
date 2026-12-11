@@ -47,6 +47,28 @@ export function initDB(context) {
     console.info("🗄️ Migration to version 2 finished")
   })
 
+  db.version(3).stores({
+    // Snapshot system: player skills and form moved from flat fields to the
+    // dated `snapshots` list; the index schema itself is unchanged.
+    players: "id, teamId, position, rating, talent",
+  }).upgrade(async tx => {
+    console.info("🗄️ Migrating to version 3 (skill snapshots)")
+    const players = await tx.table("players").toArray()
+    const updated = []
+    for (const player of players) {
+      if (player.skills && !player.snapshots) {
+        player.snapshots = [{ timestamp: player.skillsTimestamp || null, skills: player.skills }]
+        delete player.skills
+        delete player.skillsTimestamp
+        updated.push(player)
+      }
+    }
+    if (updated.length > 0) {
+      await tx.table("players").bulkPut(updated)
+    }
+    console.info(`🗄️ Migration to version 3 finished (${updated.length} players migrated)`)
+  })
+
   db.on("blocked", ev => {
     console.warn("Database open is blocked by another connection", ev);
   })

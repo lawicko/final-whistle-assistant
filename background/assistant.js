@@ -512,6 +512,13 @@ function handleOnMessage(msg, sender, sendResponse) {
         return true; // keep channel open
     }
 
+    if (db && msg.type === "getMatchPlayersForMatch") {
+        db.matchPlayers.where("matchId").equals(msg.id).toArray()
+            .then(matchPlayers => sendResponse(matchPlayers))
+            .catch(err => sendResponse({ error: err.message }));
+        return true; // keep channel open
+    }
+
     if (db && msg.type === "bulkPutMatchPlayers") {
         db.matchPlayers.bulkPut(msg.matchPlayers)
             .then(matchPlayers => sendResponse(matchPlayers))

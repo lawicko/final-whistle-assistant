@@ -640,3 +640,51 @@ div.squad-mobile-card-list[touranchor="lineup.select"] div.formation-skill-heade
 div:has(> div.conditional-toolbar-actions) {
   margin-top: 4px;
 }
+/* Missing-skills popup on the match report page */
+.fw-missing-skills-popup {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9999;
+  max-width: 320px;
+  max-height: 40vh;
+  overflow-y: auto;
+  background: rgba(30, 30, 30, 0.95);
+  color: #eee;
+  border: 1px solid #888;
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.fw-missing-skills-popup .fw-missing-skills-title {
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+
+.fw-missing-skills-popup .fw-missing-skills-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.fw-missing-skills-popup .fw-missing-skills-list a {
+  color: #8cc;
+}
+
+.fw-missing-skills-popup .fw-missing-skills-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.fw-missing-skills-popup .fw-missing-skills-open-all {
+  margin-top: 8px;
+  padding: 3px 10px;
+  cursor: pointer;
+}

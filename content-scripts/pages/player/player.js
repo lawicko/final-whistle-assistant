@@ -9,6 +9,7 @@ import { showInjuries } from "./player+injuries.js"
 import * as discovery from "./player+discovery.js"
 import { applyAdditionalInfo, prepareNodeAndAppendComputedSkills } from "./player+skill.js"
 import { addTrainingSimulationButtonIfNeeded, showBuyingGuide } from "./player+management.js"
+import { migrateSkillsToSnapshots, addSkillSnapshot } from "../../shared/snapshots.js"
 import { getCheckboxesDataFromDB, insertCheckboxesForData } from "../../shared/checkboxes.js"
 
 export async function processPlayerPage() {
@@ -72,6 +73,15 @@ export async function processPlayerPage() {
         // console.info(`fromStorage:`,currentPlayerRepresentationInStorage)
         // console.info(`fromPage:`,playerDataFromPage)
         currentPlayerRepresentationInStorage = utils.mergeObjects(currentPlayerRepresentationInStorage, playerDataFromPage)
+
+        // Skills and form are stored as dated snapshots so the analysis can
+        // pick the one closest to a match date.
+        migrateSkillsToSnapshots(currentPlayerRepresentationInStorage)
+        addSkillSnapshot(currentPlayerRepresentationInStorage, {
+            timestamp: playerDataFromPage.timestamp,
+            skills: playerDataFromPage.skills,
+            form: playerDataFromPage.form,
+        })
 
         // Bug? Skills Calculations/Special Talent #48
         if (discovery.isShowingOverview() && !playerDataFromPage.specialTalents) {

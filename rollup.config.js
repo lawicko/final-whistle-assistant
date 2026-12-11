@@ -18,6 +18,8 @@ const copyCommonFiles = targets.flatMap((target) => {
         { src: 'src/analysis.html', dest: `dist/${target}` },
         { src: 'src/analysis.js', dest: `dist/${target}` },
         { src: 'src/analysis.css', dest: `dist/${target}` },
+        { src: 'node_modules/flag-icons/css/flag-icons.min.css', dest: `dist/${target}/flag-icons` },
+        { src: 'node_modules/flag-icons/flags/4x3/*.svg', dest: `dist/${target}/flags/4x3` },
         ...(isSafari
             ? [
                 { src: 'dist/background-scripts.safari.bundle.js', dest: `dist/${target}` },

@@ -4,10 +4,15 @@ import * as uiUtils from "../../ui_utils.js"
 function minutesPlayedBetween(minutesPlayed, injurDatesAsStrings) {
     console.debug("***************** minutesPlayedBetween *****************")
     const dateMap = new Map(
-        Object.entries(minutesPlayed).map(([dateStr, value]) => [
-            new Date(dateStr),  // key = Date
-            parseInt(value, 10) // value = integer
-        ])
+        Object.entries(minutesPlayed).map(([dateStr, value]) => {
+            const minutes = parseInt(value, 10)
+            // Older records can hold empty/undefined minutes for matches
+            // where the site rendered no number; treat those as 0 minutes.
+            return [
+                new Date(dateStr), // key = Date
+                Number.isNaN(minutes) ? 0 : minutes
+            ]
+        })
     );
     console.debug("dateMap: ", dateMap)
 

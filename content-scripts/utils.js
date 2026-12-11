@@ -324,7 +324,7 @@ export function mergeObjects(obj1, obj2, preferSecond = true) {
  */
 export function sumMinutes(minutesPlayed) {
     const sum = Object.values(minutesPlayed)
-        .map(Number)              // convert strings like "54" → number 54
+        .map(value => Number(value) || 0) // convert strings like "54" → 54; empty/undefined entries count as 0
         .reduce((a, b) => a + b, 0);
     return sum
 }

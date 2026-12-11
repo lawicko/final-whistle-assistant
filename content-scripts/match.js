@@ -2,6 +2,7 @@ import * as utils from './utils.js'
 import * as uiUtils from './ui_utils.js'
 import * as db from './db_access.js'
 import { analyseMatch } from './match_analyser.js';
+import { showMissingSkillsPopup } from './match_analyzer/missing_skills_popup.js'
 import * as integrationUtils from "./integrations/integrations_utls.js"
 
 export async function processMatch() {
@@ -170,8 +171,6 @@ export async function processMatch() {
         if (matchReportElement && matchReportElement.hasChildNodes()) {
             matchData["report"] = matchReportElement.innerHTML
             willSaveMatchReport = true
-            addExternalAnalyzeButtonIfNeeded()
-            addAnalyzeButtonIfNeeded()
         }
 
         await db.putMatch(matchData)
@@ -180,6 +179,21 @@ export async function processMatch() {
         const matchPlayers = processMatchPlayers(matchData)
         await db.bulkPutMatchPlayers(matchPlayers)
         console.info(`⚽🧍🧍📥 Saved match players to storage`)
+
+        // Analysis only starts once the matchPlayers (lineups, report) are in
+        // storage: they are the analyzer's source of truth for player->team
+        // attribution. The missing-skills popup gates the Analyze button: it
+        // only appears once every match-day player's profile data has been
+        // collected (or the user dismisses the popup).
+        if (willSaveMatchReport) {
+            addExternalAnalyzeButtonIfNeeded()
+            showMissingSkillsPopup(
+                matchDate,
+                squadsFromMatchData(matchData, matchPlayers),
+                teamDetailsFromMatchData(matchData),
+                addAnalyzeButtonIfNeeded,
+            )
+        }
 
         if (ignoredMatchTypesForPlayerCalculations.includes(competitionName)) {
             console.info(`⏩ Skipping player minutes and injuries processing for ${competitionName}`)
@@ -255,6 +269,7 @@ function processMatchPlayers(matchData) {
         if (player.injury) mPlayer["injury"] = player.injury
         if (player.goals) mPlayer["goals"] = player.goals
         if (player.cards) mPlayer["cards"] = player.cards
+        if (player.position) mPlayer["position"] = player.position
         return mPlayer
     }
 
@@ -406,8 +421,10 @@ async function processIntoLineup(players, isFinishingLineup) {
             if (minutesElement && (minutesElement.tagName.toLowerCase() === "div" || minutesElement.tagName.toLowerCase() === "sup")) {
                 minutesPlayed = minutesElement.textContent.trim().replace(/\D/g, "")
             }
-
-            playerData['minutes'] = minutesPlayed
+            // Some lineup entries render no numeric minutes (e.g. unused
+            // substitutes): store 0 instead of an empty string, which would
+            // surface as NaN in the minutes-since-injury sums.
+            playerData['minutes'] = minutesPlayed || "0"
             // console.info(`Added minutes played for`, playerData)
         }
 
@@ -544,8 +561,126 @@ async function analysisDataFromMatchID(matchID) {
         return;
     }
 
-    const analysisData = await analyseMatch(matchDataFromStorage.report);
+    const matchPlayers = await db.getMatchPlayersForMatch(matchID);
+    const analysisData = await analyseMatch(matchDataFromStorage.report, null, {
+        matchDate: matchDataFromStorage.date,
+        squads: squadsFromMatchData(matchDataFromStorage, matchPlayers)
+    });
+    analysisData.theme = probeTheme();
+    analysisData.teamDetails = teamDetailsFromMatchData(matchDataFromStorage);
     return analysisData
+}
+
+/**
+ * Builds { teamName: [{ id, name, position }] } for the analyzer. Club
+ * membership comes from the matchPlayers store ({ matchId, playerId, teamId }
+ * written from the finishing lineups): a per-match snapshot with the stable
+ * teamId, immune to players being sold or fired later. The saved lineups are
+ * only the fallback for records written before matchPlayers existed.
+ */
+function squadsFromMatchData(matchData, matchPlayers) {
+    const squads = {}
+    const teamNameById = {
+        [String(matchData.homeTeamID)]: matchData.homeTeamName,
+        [String(matchData.awayTeamID)]: matchData.awayTeamName,
+    }
+    for (const row of matchPlayers || []) {
+        const teamName = teamNameById[String(row.teamId)]
+        if (!teamName || row.playerId == null) continue
+        if (!squads[teamName]) squads[teamName] = []
+        squads[teamName].push({ id: String(row.playerId), name: row.name, position: row.position || null })
+    }
+    if (Object.keys(squads).length > 0) {
+        fillMissingPositionsFromLineups(squads, matchData)
+        return squads
+    }
+
+    console.warn("No matchPlayers in storage for this match — falling back to the saved lineups")
+    const addLineup = (teamName, lineup) => {
+        if (!teamName || !Array.isArray(lineup)) return
+        if (!squads[teamName]) squads[teamName] = []
+        const knownIds = new Set(squads[teamName].map(player => player.id))
+        for (const player of lineup) {
+            if (player && player.id != null && !knownIds.has(String(player.id))) {
+                squads[teamName].push({ id: String(player.id), name: player.name, position: player.position })
+                knownIds.add(String(player.id))
+            }
+        }
+    }
+    addLineup(matchData.homeTeamName, matchData.startingLineups && matchData.startingLineups.home)
+    addLineup(matchData.homeTeamName, matchData.finishingLineups && matchData.finishingLineups.home)
+    addLineup(matchData.awayTeamName, matchData.startingLineups && matchData.startingLineups.away)
+    addLineup(matchData.awayTeamName, matchData.finishingLineups && matchData.finishingLineups.away)
+    return squads
+}
+
+/**
+ * Backfills missing squad positions from the lineups saved with the match
+ * record (records written before matchPlayers stored positions). Positions
+ * are display-only, so unlike the team attribution the lineups may safely
+ * fill gaps here.
+ */
+function fillMissingPositionsFromLineups(squads, matchData) {
+    const positionById = new Map()
+    for (const lineup of [
+        matchData.startingLineups && matchData.startingLineups.home,
+        matchData.startingLineups && matchData.startingLineups.away,
+        matchData.finishingLineups && matchData.finishingLineups.home,
+        matchData.finishingLineups && matchData.finishingLineups.away,
+    ]) {
+        for (const player of lineup || []) {
+            if (player && player.id != null && player.position) {
+                positionById.set(String(player.id), player.position)
+            }
+        }
+    }
+    for (const players of Object.values(squads)) {
+        for (const player of players) {
+            if (!player.position && positionById.has(player.id)) {
+                player.position = positionById.get(player.id)
+            }
+        }
+    }
+}
+
+/**
+ * Builds { teamName: { flagClasses, nationalTeamLink } } from the team
+ * details saved with the match record, for the club flag decoration in the
+ * popup and the analyzer.
+ */
+function teamDetailsFromMatchData(matchData) {
+    const teamDetails = {}
+    if (matchData.homeTeamName && matchData.homeTeamDetails) {
+        teamDetails[matchData.homeTeamName] = matchData.homeTeamDetails
+    }
+    if (matchData.awayTeamName && matchData.awayTeamDetails) {
+        teamDetails[matchData.awayTeamName] = matchData.awayTeamDetails
+    }
+    return teamDetails
+}
+
+/**
+ * Reads the active theme colors of the game page so the analyzer tab can
+ * match its look (the site supports several themes).
+ */
+function probeTheme() {
+    const background = pageBackgroundColor();
+    return {
+        background,
+        color: background ? getComputedStyle(document.body).color : null,
+        link: background ? (document.querySelector("a") ? getComputedStyle(document.querySelector("a")).color : null) : null,
+    };
+}
+
+function pageBackgroundColor() {
+    for (const element of [document.body, document.documentElement]) {
+        if (!element) continue;
+        const color = getComputedStyle(element).backgroundColor;
+        if (color && color !== "rgba(0, 0, 0, 0)" && color !== "transparent") {
+            return color;
+        }
+    }
+    return null;
 }
 
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {

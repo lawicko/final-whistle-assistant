@@ -210,6 +210,9 @@ export function getPlayerData() {
     console.debug("hiddenSkillsData", hiddenSkillsData)
 
     const playerID = utils.lastPathComponent(window.location.pathname)
+    const skills = getSkillsSnapshot()
+    const form = getPlayerForm()
+    console.debug("Result of reading the form", form)
 
     return {
         id: playerID,
@@ -221,6 +224,8 @@ export function getPlayerData() {
         experience: experience,
         timestamp: timestamp,
         teamId: clubData ? clubData.id : null,
+        ...(skills !== undefined && { skills: skills, skillsTimestamp: timestamp }),
+        ...(form !== undefined && { form: form, formTimestamp: timestamp }),
         ...(personalitiesData !== undefined && { personalities: personalitiesData }),
         ...(specialTalentsData !== undefined && { specialTalents: specialTalentsData }),
         ...(hiddenSkillsData != undefined && { hiddenSkills: hiddenSkillsData })
@@ -289,6 +294,29 @@ function getPlayerExperience() {
     const denomClass = [...descriptionSpan.classList].find(c => c.includes("denom"))
     const experienceDenomination = parseInt(denomClass.slice(5), 10)
     return { value: experienceDenomination, description: descriptionSpan.textContent.trim(), exactValue: experienceValue }
+}
+
+/**
+ * Reads the player form from the summary stats table, e.g.
+ * { value: 70, description: "Superb" }. Returns undefined when the form row
+ * is not present or not readable.
+ * @returns {Object|undefined} player form
+ */
+function getPlayerForm() {
+    const playerSummaryStatsTable = document.querySelector(uiUtils.playerSummaryStatsTableQuery)
+    if (!playerSummaryStatsTable) return undefined
+    const ths = playerSummaryStatsTable.querySelectorAll("tr > th")
+    const formLabelTH = Array.from(ths).find(th => th.textContent.trim() === "Form")
+    if (!formLabelTH) return undefined
+    const valueTD = formLabelTH.nextElementSibling
+    if (!valueTD) return undefined
+    const descriptionSpan = valueTD.querySelector("span")
+    if (!descriptionSpan) return undefined
+    const denomClass = [...descriptionSpan.classList].find(c => c.includes("denom"))
+    return {
+        value: denomClass ? parseInt(denomClass.slice(5), 10) : undefined,
+        description: descriptionSpan.textContent.trim(),
+    }
 }
 
 const positionEmoji = {
@@ -392,6 +420,49 @@ export function areSkillsVisible() {
 
     const numericSpans = [...fistSkillSpans].filter(span => isPlainInteger(span.textContent))
     return numericSpans.length > 0
+}
+
+/**
+ * Reads the core skills table into a skills snapshot. Exact numbers are stored
+ * when visible (own players, players revealed by other managers, transfer
+ * market); otherwise the textual approximation (denomination class + short
+ * label, e.g. dec, good, exc) is stored.
+ * @returns {Object|undefined} { <skill name>: { value, exact: true } | { denom, approx, exact: false } }
+ */
+export function getSkillsSnapshot() {
+    const coreSkillsTable = getCoreSkillsTable()
+    if (!coreSkillsTable) return undefined
+    return parseSkillsTable(coreSkillsTable)
+}
+
+/**
+ * Parses a core skills table element into a skills snapshot.
+ * @param {Object} coreSkillsTable table node
+ * @returns {Object|undefined} skills by display name, or undefined when nothing readable
+ */
+export function parseSkillsTable(coreSkillsTable) {
+    const skills = {}
+    for (const row of coreSkillsTable.querySelectorAll("tbody > tr")) {
+        const cells = row.querySelectorAll("td")
+        if (cells.length < 2) continue
+        const label = cells[0].textContent.trim()
+        const valueSpan = cells[1].querySelector("span")
+        if (!label || !valueSpan) continue
+        const text = valueSpan.textContent.trim()
+        if (/^\d+$/.test(text)) {
+            skills[label] = { value: Number(text), exact: true }
+            continue
+        }
+        const denomClass = [...valueSpan.classList].find(c => c.startsWith("denom"))
+        if (denomClass) {
+            skills[label] = {
+                denom: Number(denomClass.slice(5)),
+                approx: text.toLowerCase(),
+                exact: false,
+            }
+        }
+    }
+    return Object.keys(skills).length > 0 ? skills : undefined
 }
 
 export function getCoreSkillsTable() {

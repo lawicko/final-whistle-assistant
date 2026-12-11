@@ -26,6 +26,7 @@
     "@rollup/plugin-commonjs": "^28.0.6",
     "@rollup/plugin-node-resolve": "^16.0.3",
     "@rollup/plugin-replace": "^6.0.2",
+    "jsdom": "^31.2.0",
     "rollup": "^4.50.1",
     "rollup-plugin-copy": "^3.5.0",
     "vitest": "^5.1.0"
@@ -33,6 +34,7 @@
   "dependencies": {
     "dexie": "^4.2.0",
     "dexie-export-import": "^4.1.4",
-    "downloadjs": "^1.4.7"
+    "downloadjs": "^1.4.7",
+    "flag-icons": "^7.8.0"
   }
 }
