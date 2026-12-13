@@ -3,6 +3,18 @@ if (typeof browser == "undefined") {
     globalThis.browser = chrome
 }
 
+// Positions from the squads and the report annotations, used to badge
+// players whose report line carries no position (e.g. substitute entrants).
+// Set per rendered analysis; the by-name map covers mentions the squads
+// could not resolve to an id. Name keys are normalized by match_analyser
+// (lowercase, whitespace collapsed) — keep the normalization here in sync.
+let playerPositionsById = {}
+let playerPositionsByName = {}
+
+function normalizedPlayerName(name) {
+    return String(name).toLowerCase().replace(/\s+/g, " ").trim()
+}
+
 browser.runtime.onMessage.addListener((msg) => {
     if (msg.type === "render") {
         const indicator = document.getElementById("activity-indicator")
@@ -17,6 +29,8 @@ browser.runtime.onMessage.addListener((msg) => {
         }
 
         applyTheme(analysisData.theme)
+        playerPositionsById = analysisData.playerPositionsById || {}
+        playerPositionsByName = analysisData.playerPositionsByName || {}
         renderAnalysis(analysisData)
     }
 })
@@ -98,7 +112,7 @@ function renderAnalysis(analysisData) {
     container.id = "resultContainer"
     eventsPane.appendChild(container)
 
-    renderPerformanceTab(performancePane, analysisData.performance, analysisData.teamDetails)
+    renderPerformanceTab(performancePane, analysisData)
 
     const rerender = () => displayEvents(analysisData.events, getFilters(), container)
     for (const input of formElement.querySelectorAll("select, input")) {
@@ -171,16 +185,10 @@ function eventTeams(event) {
     return event.team ? [event.team] : []
 }
 
-function eventPlayerNames(event) {
-    const names = new Set()
+function eventPlayerRefs(event) {
+    const refs = []
     const collect = (ref) => {
-        if (!ref) return
-        if (ref.name) names.add(ref.name)
-        if (ref.playerIn?.name) names.add(ref.playerIn.name)
-        if (ref.playerOut?.name) names.add(ref.playerOut.name)
-        if (ref.playerA?.name) names.add(ref.playerA.name)
-        if (ref.playerB?.name) names.add(ref.playerB.name)
-        if (ref.player?.name) names.add(ref.player.name)
+        if (ref && ref.name) refs.push(ref)
     }
     collect(event)
     for (const phase of event.phases || []) {
@@ -190,6 +198,19 @@ function eventPlayerNames(event) {
         for (const step of phase.steps) {
             for (const actor of step.actors || []) collect(actor)
         }
+    }
+    return refs
+}
+
+function eventPlayerNames(event) {
+    const names = new Set()
+    for (const ref of eventPlayerRefs(event)) {
+        names.add(ref.name)
+        if (ref.playerIn?.name) names.add(ref.playerIn.name)
+        if (ref.playerOut?.name) names.add(ref.playerOut.name)
+        if (ref.playerA?.name) names.add(ref.playerA.name)
+        if (ref.playerB?.name) names.add(ref.playerB.name)
+        if (ref.player?.name) names.add(ref.player.name)
     }
     return [...names]
 }
@@ -245,10 +266,11 @@ function renderOpportunity(event) {
     teamElement.classList.add('engine-team')
     teamElement.textContent = event.team || "?"
     summary.appendChild(teamElement)
-    summary.appendChild(document.createTextNode(` — ${outcomeLabel(event.outcome)}`))
+    summary.appendChild(document.createTextNode(` — ${event.outcome === "GOAL" ? "\u26BD " : ""}${outcomeLabel(event.outcome)}`))
     const resolution = describeResolution(event)
     if (resolution) {
-        summary.appendChild(document.createTextNode(` — ${resolution}`))
+        summary.appendChild(document.createTextNode(" — "))
+        summary.appendChild(renderTextWithPlayers(resolution, eventPlayerRefs(event)))
     }
     summary.appendChild(document.createTextNode(` [${(event.scoreAfter || []).join("-")}]`))
     details.appendChild(summary)
@@ -272,6 +294,22 @@ function renderOpportunity(event) {
     }
 
     return details
+}
+
+/**
+ * The last pass made before the shot in the opportunity.
+ */
+function assistPassBeforeShot(event) {
+    let lastPass = null
+    for (const phase of event.phases || []) {
+        for (const step of phase.steps || []) {
+            if (step.kind === "SHOT") return lastPass
+            if (step.kind === "PASS" && (step.actors || []).length >= 2) {
+                lastPass = step
+            }
+        }
+    }
+    return null
 }
 
 const outcomeLabels = {
@@ -314,25 +352,46 @@ const actionKindLabels = {
 }
 
 /**
- * Performance tab: one expandable entry per player, grouped by team. The
- * entry summary shows the overall over/on-par/under counts; expanding lists
- * the individual action types with the responsible skill and form modifier.
- * Players judged on textual approximations (hidden skills) are marked, since
- * those verdicts are less precise than judgments based on exact numbers.
- * Every lineup player is listed; those without judged actions show a 0
- * marker, and those without skill data say so explicitly.
+ * Performance tab: awards section (best/worst performer per team) followed by
+ * one expandable entry per player, grouped by team. The entry summary shows
+ * the overall over/on-par/under counts and the awarded points; expanding
+ * lists the individual action types with the responsible skill and form
+ * modifier. Players judged on textual approximations (hidden skills) are
+ * marked, since those verdicts are less precise than judgments based on
+ * exact numbers. Every lineup player is listed; those without judged actions
+ * show a 0 marker, and those without skill data say so explicitly.
  */
-function renderPerformanceTab(pane, performance, teamDetails = null) {
+function renderPerformanceTab(pane, analysisData) {
     pane.replaceChildren()
 
+    const performance = analysisData.performance
+    const teamDetails = analysisData.teamDetails
+    const awardPoints = analysisData.playerAwardPoints || {}
+
     const heading = document.createElement('h2')
-    heading.textContent = "Over/underperformance"
+    heading.textContent = "Best & worst performers"
     pane.appendChild(heading)
 
-    if (!performance || performance.length === 0) {
+    if (analysisData.awards && analysisData.awards.length > 0) {
+        for (const teamAwards of analysisData.awards) {
+            pane.appendChild(renderTeamAwards(teamAwards, teamDetails))
+        }
+    }
+
+    const overUnderHeading = document.createElement('h2')
+    overUnderHeading.textContent = "Over/underperformance"
+    pane.appendChild(overUnderHeading)
+
+    // The hint fires when nothing is skill-judged at all: unjudged-only
+    // entries (fouls, cards) still render below, but the user needs to know
+    // the over/under columns stay empty until skills are collected.
+    const hasJudged = (performance || []).some(p => Object.keys(p.actions || {}).length > 0)
+    if (!performance || performance.length === 0 || !hasJudged) {
         const hint = document.createElement('span')
         hint.textContent = "No skill data in the database yet — open the player pages to collect skills, then re-analyze the match."
         pane.appendChild(hint)
+    }
+    if (!performance || performance.length === 0) {
         return
     }
 
@@ -358,8 +417,12 @@ function renderPerformanceTab(pane, performance, teamDetails = null) {
         teamHeading.appendChild(document.createTextNode(team))
         pane.appendChild(teamHeading)
 
+        // Best performers first: by awarded points, ties keep the previous
+        // order (most judged actions first, then by name).
+        const pointsOf = (player) => awardPoints[String(player.id)]?.total ?? 0
+        judged.sort((a, b) => pointsOf(b) - pointsOf(a))
         for (const player of judged) {
-            pane.appendChild(renderPlayerPerformance(player))
+            pane.appendChild(renderPlayerPerformance(player, awardPoints))
         }
         if (noData.length > 0) {
             const noSkills = document.createElement('div')
@@ -372,12 +435,93 @@ function renderPerformanceTab(pane, performance, teamDetails = null) {
 }
 
 /**
- * One expandable per-player entry: summary with the overall counts, action
- * rows with the responsible skill and form modifier when expanded. The
- * summary carries the used snapshot dates as a hover tooltip. Players
- * without any judged action show a 0 marker instead of an action table.
+ * One team's block in the awards section: heading with the club flag and the
+ * best/worst performer rows.
  */
-function renderPlayerPerformance(player) {
+function renderTeamAwards(teamAwards, teamDetails) {
+    const container = document.createElement('div')
+    container.className = "awardsTeam"
+
+    const teamHeading = document.createElement('h3')
+    const flag = clubFlagElement((teamDetails || {})[teamAwards.team])
+    if (flag) {
+        flag.classList.add("clubFlag")
+        teamHeading.appendChild(flag)
+        teamHeading.appendChild(document.createTextNode(" "))
+    }
+    teamHeading.appendChild(document.createTextNode(teamAwards.team))
+    container.appendChild(teamHeading)
+
+    container.appendChild(renderAwardRow(teamAwards.best, "best"))
+    container.appendChild(renderAwardRow(teamAwards.worst, "worst"))
+    return container
+}
+
+/**
+ * One expandable award row. Folded it mirrors the player performance summary
+ * style, marked with a trophy (best) or a poop emoji (worst); expanded it
+ * lists every scoring factor as count x weight = points plus the total.
+ */
+function renderAwardRow(award, kind) {
+    const details = document.createElement('details')
+    details.className = kind === "best" ? "awardRow awardBest" : "awardRow awardWorst"
+
+    const summary = document.createElement('summary')
+    if (!award) {
+        summary.textContent = kind === "best"
+            ? "No standout performer"
+            : "No negative standout"
+        details.appendChild(summary)
+        return details
+    }
+
+    const emoji = kind === "best" ? "\u{1F3C6}" : "\u{1F4A9}"
+    summary.appendChild(document.createTextNode(`${emoji} `))
+    appendPlayerLabelWithBadges(summary, award.player)
+    summary.appendChild(document.createTextNode(" "))
+    // Same signed, bold styling as the per-player rows' points badge.
+    const pointsSpan = document.createElement('span')
+    pointsSpan.className = "performanceScore"
+    pointsSpan.textContent = `${award.total} pts`
+    summary.appendChild(pointsSpan)
+    details.title = snapshotTooltip(award.player)
+    details.appendChild(summary)
+
+    const table = document.createElement('table')
+    table.classList.add("performanceTable", "awardFactorsTable")
+    const headerRow = table.insertRow()
+    for (const label of ["Factor", "Count", "Weight", "Points"]) {
+        const th = document.createElement('th')
+        th.textContent = label
+        headerRow.appendChild(th)
+    }
+    for (const f of award.factors) {
+        const row = table.insertRow()
+        row.insertCell().textContent = f.label
+        row.insertCell().textContent = String(f.count)
+        row.insertCell().textContent = String(f.weight)
+        row.insertCell().textContent = String(f.points)
+    }
+    const totalRow = table.insertRow()
+    totalRow.className = "awardTotalRow"
+    totalRow.insertCell().textContent = "Total"
+    totalRow.insertCell()
+    totalRow.insertCell()
+    const totalCell = totalRow.insertCell()
+    totalCell.textContent = String(award.total)
+    details.appendChild(table)
+    return details
+}
+
+/**
+ * One expandable per-player entry: summary with the overall counts and the
+ * awarded points, action rows with the responsible skill and form modifier
+ * when expanded. The summary carries the used snapshot dates as a hover
+ * tooltip; hovering the points shows the factor breakdown. Players without
+ * any judged action show a 0 marker instead of an action table. Fouls and
+ * cards (no skill judgment) are listed in a line under the table.
+ */
+function renderPlayerPerformance(player, awardPoints = {}) {
     const actions = Object.values(player.actions)
         .sort((a, b) =>
             (b.over + b.expected + b.under) - (a.over + a.expected + a.under))
@@ -387,50 +531,125 @@ function renderPlayerPerformance(player) {
     details.title = snapshotTooltip(player)
 
     const summary = document.createElement('summary')
+    appendPlayerLabelWithBadges(summary, player)
     const summaryParts = actions.length > 0 ? [
-        playerLabel(player),
         `${player.totals.over} over`,
         `${player.totals.expected} on par`,
         `${player.totals.under} under`,
-    ] : [playerLabel(player), "0 actions in the report"]
+    ] : ["0 actions in the report"]
     if (player.totals.approx > 0) {
         summaryParts.push(`${player.totals.approx} from approximations`)
     }
-    summary.textContent = summaryParts.join(" — ")
+    let summaryText = " " + summaryParts.join(" ")
+    const points = awardPoints[String(player.id)]
+    if (points) {
+        summaryText += " "
+    }
+    summary.appendChild(document.createTextNode(summaryText))
+    if (points) {
+        summary.appendChild(renderAwardPointsBadge(points))
+    }
     details.appendChild(summary)
 
-    if (actions.length === 0) {
-        return details
+    if (actions.length > 0) {
+        const table = document.createElement('table')
+        table.classList.add("performanceTable")
+        const headerRow = table.insertRow()
+        for (const label of ["Action", "Skill", "Over", "On par", "Under", "Evaluations"]) {
+            const th = document.createElement('th')
+            th.textContent = label
+            headerRow.appendChild(th)
+        }
+
+        for (const action of actions) {
+            const row = table.insertRow()
+            row.insertCell().textContent = actionLabel(action)
+            const skillCell = row.insertCell()
+            skillCell.textContent = skillLabel(action)
+            if (action.skillFormula) {
+                // Composite skills stand in as "[Formula]"; hovering reveals it.
+                skillCell.title = action.skillFormula
+            }
+            row.insertCell().textContent = action.over
+            row.insertCell().textContent = action.expected
+            row.insertCell().textContent = action.under
+            row.insertCell().textContent = (action.evaluations || []).join(", ")
+        }
+        details.appendChild(table)
     }
 
-    const table = document.createElement('table')
-    table.classList.add("performanceTable")
-    const headerRow = table.insertRow()
-    for (const label of ["Action", "Skill", "Over", "On par", "Under", "Evaluations"]) {
-        const th = document.createElement('th')
-        th.textContent = label
-        headerRow.appendChild(th)
+    // Fouls and cards have no skill judgment, so they never appear in the
+    // over/on par/under table — but they are scored, so list them separately.
+    const unjudgedLine = unjudgedLabel(player.unjudged)
+    if (unjudgedLine) {
+        const line = document.createElement('p')
+        line.className = "performanceUnjudged"
+        line.textContent = unjudgedLine
+        details.appendChild(line)
     }
-
-    for (const action of actions) {
-        const row = table.insertRow()
-        row.insertCell().textContent = actionLabel(action)
-        row.insertCell().textContent = skillLabel(action)
-        row.insertCell().textContent = action.over
-        row.insertCell().textContent = action.expected
-        row.insertCell().textContent = action.under
-        row.insertCell().textContent = (action.evaluations || []).join(", ")
-    }
-    details.appendChild(table)
     return details
 }
 
-function playerLabel(player) {
-    let label = player.name || player.id
-    if (player.positions && player.positions.length > 0) {
-        label += ` (${player.positions.join("/")})`
+/**
+ * "Fouls: 1, Yellow cards: 1" style line for a player's unjudged actions,
+ * or null when he has none.
+ */
+function unjudgedLabel(unjudged) {
+    if (!unjudged) return null
+    const parts = []
+    if (unjudged.fouls > 0) parts.push(`Fouls: ${unjudged.fouls}`)
+    if (unjudged.yellowCards > 0) parts.push(`Yellow cards: ${unjudged.yellowCards}`)
+    if (unjudged.redCards > 0) parts.push(`Red cards: ${unjudged.redCards}`)
+    return parts.length > 0 ? parts.join(", ") : null
+}
+
+/**
+ * The folded player row's awarded points (the same accounting as the
+ * best/worst awards). Hovering shows the factor breakdown behind the total.
+ */
+function renderAwardPointsBadge(points) {
+    const span = document.createElement('span')
+    span.className = "performanceScore"
+    span.textContent = `${points.total} pts`
+    const breakdown = (points.factors || [])
+        .map(f => `${f.label}: ${f.count} × ${f.weight} = ${f.points}`)
+        .join("\n")
+    span.title = breakdown
+        ? `${breakdown}\nTotal: ${points.total} pts`
+        : "No award factors for this player"
+    return span
+}
+
+const POSITION_BADGE_CLASSES = new Set([
+    "GK", "FW",
+    "LM", "RM", "CM", "DM", "AM",
+    "LB", "RB", "CB", "LWB", "RWB",
+    "SUB",
+])
+
+/**
+ * The game's colored position indicator (see the lineup screen): a small
+ * badge whose color encodes the position group.
+ */
+function positionBadgeElement(position) {
+    const span = document.createElement("span")
+    span.className = "posBadge"
+    if (POSITION_BADGE_CLASSES.has(position)) {
+        span.classList.add(`pos-${position}`)
     }
-    return label
+    span.textContent = position
+    return span
+}
+
+/**
+ * Player name followed by one badge per position played in the report.
+ */
+function appendPlayerLabelWithBadges(parent, player) {
+    parent.appendChild(document.createTextNode(player.name || player.id))
+    for (const position of player.positions || []) {
+        parent.appendChild(document.createTextNode(" "))
+        parent.appendChild(positionBadgeElement(position))
+    }
 }
 
 function snapshotTooltip(player) {
@@ -455,7 +674,18 @@ function skillLabel(action) {
     if (!action.skill) return ""
     const hasExact = action.skillValue != null
     let label
-    if (hasExact) {
+    if (action.compositeSkill) {
+        // Composite skills cannot be named by one skill: the literal
+        // "[Formula]" stands in, the hover title shows the actual formula.
+        // Hidden skills (no exact values) show the judged band instead of a
+        // number, like single-skill actions.
+        if (hasExact) {
+            label = `[Formula] ${action.skillEffective != null ? action.skillEffective : action.skillValue}`
+        } else {
+            const band = action.skillEffectiveApprox || action.skillApprox
+            label = band ? `[Formula] ~${band}` : "[Formula]"
+        }
+    } else if (hasExact) {
         // Effective value first, base + form modifier in brackets, e.g.
         // "Ball Control 51 (49+2 from good form)".
         label = `${action.skill} ${action.skillEffective != null ? action.skillEffective : action.skillValue}`
@@ -465,9 +695,15 @@ function skillLabel(action) {
         label = action.skill
     }
     if (action.form) {
-        const base = hasExact ? String(action.skillValue) : `~${action.skillApprox}`
-        const sign = action.formModifier >= 0 ? "+" : ""
-        label += ` (${base}${sign}${action.formModifier} from ${action.form} form)`
+        if (action.compositeSkill) {
+            // Composite skills (e.g. long shots combine Scoring and Passing
+            // through a formula) cannot be split into base + modifier.
+            label += ` (with ${action.form} form accounted for)`
+        } else {
+            const base = hasExact ? String(action.skillValue) : `~${action.skillApprox}`
+            const sign = action.formModifier >= 0 ? "+" : ""
+            label += ` (${base}${sign}${action.formModifier} from ${action.form} form)`
+        }
     }
     return label
 }
@@ -496,7 +732,16 @@ function describeResolution(event) {
         case "GOAL": {
             const found = lastStepOfKind(event, "SHOT")
             if (!found || found.step.angleOnly) return null
-            return `scored by ${found.step.actor?.name || "?"} (${shotDescription(found.step, found.phase.type)})`
+            let description = `scored by ${found.step.actor?.name || "?"} (${shotDescription(found.step, found.phase.type)}`
+            // Footballing assist: the passer of the final pass before the
+            // scoring shot (the report's "assistance" is an unrelated engine
+            // mechanic).
+            const assistPass = assistPassBeforeShot(event)
+            const assister = assistPass && assistPass.actors[0]
+            if (assister && assister.name !== found.step.actor?.name) {
+                description += `, assisted by ${assister.name}`
+            }
+            return description + ")"
         }
         case "SAVED":
         case "CAUGHT": {
@@ -523,6 +768,12 @@ function describeResolution(event) {
         case "INTERCEPTED": {
             const interception = lastStepOfKind(event, "INTERCEPTION")
             return interception ? `intercepted by ${interception.step.actor?.name || "?"}` : null
+        }
+        case "MISSED":
+        case "POST": {
+            const found = lastStepOfKind(event, "SHOT")
+            if (!found || found.step.angleOnly) return null
+            return `shot by ${found.step.actor?.name || "?"} (${shotDescription(found.step, found.phase.type)})`
         }
         default:
             return null
@@ -553,9 +804,9 @@ function describeSimpleEvent(event) {
         case "VERY_TIRED":
             return `${event.player?.name || "?"} looks very tired.`
         case "INJURY":
-            return `${event.player?.name || "?"} has suffered a ${event.severity || "light"} injury.`
+            return `\u{1F915} ${event.player?.name || "?"} has suffered a ${event.severity || "light"} injury.`
         case "INJURY_ESCALATION":
-            return `${event.player?.name || "?"}'s minor injury has escalated to a more serious condition.`
+            return `\u{1F635} ${event.player?.name || "?"}'s minor injury has escalated to a more serious condition.`
         case "HALF_TIME":
             return "Half Time."
         case "FULL_TIME":
@@ -656,9 +907,9 @@ function describeStep(step) {
         case "FOUL":
             return `${name0} committed a foul`
         case "CARD":
-            return `${name0} was handed a ${step.card} card by the referee`
+            return `${name0} was handed a ${step.card === "yellow" ? "\u{1F7E8} " : step.card === "red" ? "\u{1F7E5} " : ""}${step.card} card by the referee`
         case "INJURY":
-            return `${name0} has suffered a ${step.severity} injury`
+            return `\u{1F915} ${name0} has suffered a ${step.severity} injury`
         case "OFFSIDE_TRAP":
             return `Offside trap was attempted by the defense team.`
         case "OFFSIDE_FLAG":
@@ -697,6 +948,20 @@ function renderTextWithPlayers(text, playerRefs = []) {
         if (best === null) break
         span.appendChild(document.createTextNode(remainder.slice(0, best.index)))
         span.appendChild(createPlayerLink(best.ref))
+        // The report annotates most mentions with a position; the rest fall
+        // back to the collected annotations, the squad lineups, or — for
+        // mentions without any id — the player's annotated name.
+        let positions = null
+        if (best.ref.position) {
+            positions = [best.ref.position]
+        } else if (best.ref.id != null && playerPositionsById[String(best.ref.id)]) {
+            positions = playerPositionsById[String(best.ref.id)]
+        } else if (best.ref.name) {
+            positions = playerPositionsByName[normalizedPlayerName(best.ref.name)] || null
+        }
+        for (const position of positions || []) {
+            span.appendChild(positionBadgeElement(position))
+        }
         remainder = remainder.slice(best.index + best.ref.name.length)
     }
     if (remainder) span.appendChild(document.createTextNode(remainder))

@@ -4,10 +4,11 @@ import fs from "fs"
 import path from "path"
 
 import { parseMatch } from "../../content-scripts/match_analyzer/parser.js"
-import { squadLookups, resolveIdLessRefs } from "../../content-scripts/match_analyser.js"
-import { eventTypes, createOpportunity, createPhase, stepKinds } from "../../content-scripts/match_analyzer/model.js"
+import { squadLookups, resolveIdLessRefs, positionsLookup, nameIdMapFromReport, mergedPlayerByName, trackedSubstitutionPositions } from "../../content-scripts/match_analyser.js"
+import { eventTypes, orderTypes, createOpportunity, createPhase, createPlayerRef, createMatchEvent, stepKinds } from "../../content-scripts/match_analyzer/model.js"
 import { skillBandForValue, reportBandForLabel, performanceDifference, positioningRank } from "../../content-scripts/match_analyzer/quality.js"
-import { analyzePerformance, createNullSkillProvider, skillBandForSpec, isExactSpec, collectPlayers, formModifierFor } from "../../content-scripts/match_analyzer/performance.js"
+import { analyzePerformance, createNullSkillProvider, skillBandForSpec, isExactSpec, collectPlayers, collectPositions, formModifierFor } from "../../content-scripts/match_analyzer/performance.js"
+import { computeAwards, computeAwardScores, awardPointsByPlayer, awardFactorsFor, AWARD_WEIGHTS } from "../../content-scripts/match_analyzer/awards.js"
 import { migrateSkillsToSnapshots, addSkillSnapshot, snapshotForDate } from "../../content-scripts/shared/snapshots.js"
 
 const fixturesDir = path.resolve(process.cwd(), "match-analyzer-guide/match-reports")
@@ -104,6 +105,225 @@ describe("over/underperformance engine", () => {
         expect(b.actions.SHOT).toMatchObject({ over: 1, expected: 0, under: 0, approx: 0 })
     })
 
+    it("collects fouls and cards as unjudged actions outside the over/under table", () => {
+        const offender = { id: "7", name: "O" }
+        const victim = { id: "8", name: "V" }
+        const foulEvent = createOpportunity({ minute: 1, team: "X" })
+        const phase = createPhase("MIDFIELD")
+        phase.steps.push(stepWith(stepKinds.TACKLE, offender, "poor"))
+        phase.steps.push(stepWith(stepKinds.FOUL, offender, null))
+        phase.steps.push(stepWith(stepKinds.CARD, offender, null, { card: "yellow" }))
+        foulEvent.phases.push(phase)
+        const redCardEvent = createOpportunity({ minute: 2, team: "X" })
+        const redPhase = createPhase("MIDFIELD")
+        redPhase.steps.push(stepWith(stepKinds.CARD, victim, null, { card: "red" }))
+        redCardEvent.phases.push(redPhase)
+
+        const players = analyzePerformance([foulEvent, redCardEvent], providerFor({ Tackling: 13 }))
+        const o = players.find(p => p.name === "O")
+        // The foul and the yellow card are not skill-judged: only the tackle
+        // gets an action row, the misconduct is reported separately.
+        expect(Object.keys(o.actions)).toEqual(["TACKLE|ground"])
+        expect(o.unjudged).toEqual({ fouls: 1, yellowCards: 1, redCards: 0 })
+        // A player who only took a card still gets an entry.
+        const v = players.find(p => p.name === "V")
+        expect(v.unjudged).toEqual({ fouls: 0, yellowCards: 0, redCards: 1 })
+        expect(v.actions).toEqual({})
+    })
+
+    it("judges long shots against the Scoring+Passing engine formula", () => {
+        // Math.floor((SC + Math.min(2 * SC, PA)) / 2)
+        function longShotEvent(quality) {
+            const phase = createPhase("LONG_SHOT")
+            phase.steps.push(stepWith(stepKinds.SHOT, { id: "1", name: "A" }, quality))
+            const opportunity = createOpportunity({ minute: 1, team: "X" })
+            opportunity.phases.push(phase)
+            return opportunity
+        }
+
+        // Scoring 56, Passing 40: floor((56 + min(112, 40)) / 2) = 48 → decent.
+        // A regular shot would be judged on Scoring 56 (good) alone.
+        let [player] = analyzePerformance([longShotEvent("decent")], providerFor({ Scoring: 56, Passing: 40 }))
+        expect(player.actions["SHOT|long"]).toMatchObject({
+            variant: "long",
+            skill: "Long Shot",
+            skillValue: 48,
+            skillEffective: 48,
+            approx: 0,
+        })
+
+        // Report "excellent" vs the combined decent expectation: over.
+        ;[player] = analyzePerformance([longShotEvent("excellent")], providerFor({ Scoring: 56, Passing: 40 }))
+        expect(player.actions["SHOT|long"]).toMatchObject({ over: 1, under: 0, expected: 0 })
+
+        // The passing contribution is capped at twice the scoring value:
+        // Scoring 80, Passing 100 → floor((80 + 100) / 2) = 90 → awesome.
+        ;[player] = analyzePerformance([longShotEvent("awesome")], providerFor({ Scoring: 80, Passing: 100 }))
+        expect(player.actions["SHOT|long"]).toMatchObject({ expected: 1, skillValue: 90 })
+
+        // Form applies to both skills before the formula: Scoring 56,
+        // Passing 56 with good form (+2) → floor((58 + 58) / 2) = 58,
+        // while the raw combined value stays 56.
+        ;[player] = analyzePerformance([longShotEvent("decent")], providerFor({ Scoring: 56, Passing: 56 }, "good"))
+        expect(player.actions["SHOT|long"]).toMatchObject({
+            skillValue: 56,
+            skillEffective: 58,
+            formModifier: 2,
+            compositeSkill: true,
+            skillFormula: "Math.floor((SC + Math.min(2 * SC, PA)) / 2)",
+        })
+
+        // Hidden skills are judged from their band midpoints and marked approx:
+        // Scoring exc (64.5), Passing good (54.5) → floor((64.5 + 54.5) / 2) = 59.
+        ;[player] = analyzePerformance(
+            [longShotEvent("good")],
+            providerFor({ Scoring: { denom: 6 }, Passing: { denom: 5 } }),
+        )
+        expect(player.actions["SHOT|long"]).toMatchObject({ approx: 1, skillEffectiveApprox: "good" })
+
+        // A regular shot in a GOAL_ATTEMPT phase is still Scoring alone.
+        const phase = createPhase("GOAL_ATTEMPT")
+        phase.steps.push(stepWith(stepKinds.SHOT, { id: "1", name: "A" }, "good"))
+        const opportunity = createOpportunity({ minute: 2, team: "X" })
+        opportunity.phases.push(phase)
+        ;[player] = analyzePerformance([opportunity], providerFor({ Scoring: 56, Passing: 40 }))
+        expect(player.actions.SHOT).toMatchObject({ expected: 1, skillValue: 56 })
+
+        // Math.floor((BC or TA * 1.2 + Math.min(AE, BC/TA + 10) * 1.8) / 3),
+        // per the game manual's aerial-duel formula.
+        function aerialEvent(kind, quality) {
+            const aerialPhase = createPhase("MIDFIELD")
+            aerialPhase.steps.push(stepWith(stepKinds.PASS, { id: "1", name: "A" }, "good", { passTypes: ["high"] }))
+            aerialPhase.steps.push(stepWith(kind, { id: "1", name: "A" }, quality))
+            const aerialOpportunity = createOpportunity({ minute: 3, team: "X" })
+            aerialOpportunity.phases.push(aerialPhase)
+            return aerialOpportunity
+        }
+
+        // Reception: BC 55, AE 27 → floor((66 + 48.6) / 3) = 38 (weak);
+        // report "weak" → on par. A pure-AE judgment (poor) would say over.
+        ;[player] = analyzePerformance([aerialEvent(stepKinds.RECEPTION, "weak")], providerFor(ownSkills))
+        expect(player.actions["RECEPTION|aerial"]).toMatchObject({
+            skill: "Aerial Reception",
+            skillValue: 38,
+            expected: 1,
+            skillFormula: "Math.floor((BC * 1.2 + Math.min(AE, BC + 10) * 1.8) / 3)",
+        })
+
+        // Tackle: TA 13, AE 27 → floor((15.6 + 41.4) / 3) = 19 (poor);
+        // report "awful" → under.
+        ;[player] = analyzePerformance([aerialEvent(stepKinds.TACKLE, "awful")], providerFor(ownSkills))
+        expect(player.actions["TACKLE|aerial"]).toMatchObject({
+            skill: "Aerial Tackle",
+            skillValue: 19,
+            under: 1,
+            skillFormula: "Math.floor((TA * 1.2 + Math.min(AE, TA + 10) * 1.8) / 3)",
+        })
+
+        // AE counts at most 10 points above the companion skill: BC 50,
+        // AE 90 → floor((60 + 60 * 1.8) / 3) = 56, not the uncapped
+        // floor((60 + 90 * 1.8) / 3) = 74.
+        ;[player] = analyzePerformance(
+            [aerialEvent(stepKinds.RECEPTION, "good")],
+            providerFor({ "Ball Control": 50, "Aerial Ability": 90 }),
+        )
+        expect(player.actions["RECEPTION|aerial"]).toMatchObject({ skillValue: 56, expected: 1 })
+        expect(player.actions["SHOT|long"]).toBeUndefined()
+    })
+
+    it("judges penalties, set-piece headers and set-piece crosses by their engine formulas", () => {
+        const a = { id: "1", name: "A" }
+
+        function phasesEvent(...phaseTypes) {
+            const opportunity = createOpportunity({ minute: 1, team: "X" })
+            for (const type of phaseTypes) opportunity.phases.push(createPhase(type))
+            return opportunity
+        }
+
+        // Penalty: max of the two contributions — floor(max(1.2 * 56, 0.8 * 40))
+        // = floor(max(67.2, 32)) = 67; report awesome is over.
+        const penalty = phasesEvent("PENALTY_KICK", "GOAL_ATTEMPT")
+        penalty.phases[1].steps.push(stepWith(stepKinds.SHOT, a, "awesome"))
+        let [player] = analyzePerformance([penalty], providerFor({ Scoring: 56, Passing: 40 }))
+        expect(player.actions["SHOT|penalty"]).toMatchObject({
+            variant: "penalty",
+            skill: "Penalty Kick",
+            skillValue: 67,
+            skillEffective: 67,
+            skillFormula: "Math.floor(Math.max(1.2 * SC, 0.8 * PA))",
+            over: 1,
+        })
+
+        // A shot right after a penalty but in a fresh GOAL_ATTEMPT keeps its
+        // own formula even when the pass chain continues.
+        const afterPenalty = phasesEvent("PENALTY_KICK", "GOAL_ATTEMPT")
+        afterPenalty.phases[1].steps.push(stepWith(stepKinds.SHOT, a, "awesome"))
+        ;[player] = analyzePerformance([afterPenalty], providerFor({ Scoring: 56, Passing: 40 }))
+        expect(player.actions["SHOT|penalty"]).toMatchObject({ over: 1, skillValue: 67 })
+
+        // Set-piece heading: floor(0.8 * AE + 0.2 * CO) = floor(40 + 8) = 48.
+        const spHeader = phasesEvent("CORNER", "GOAL_ATTEMPT")
+        spHeader.phases[1].steps.push(stepWith(stepKinds.SHOT, a, "decent"))
+        ;[player] = analyzePerformance([spHeader], providerFor({ "Aerial Ability": 50, Constitution: 40 }))
+        expect(player.actions["SHOT|set piece"]).toMatchObject({
+            variant: "set piece",
+            skill: "Set Piece Heading",
+            skillValue: 48,
+            skillEffective: 48,
+            skillFormula: "Math.floor(0.8 * AE + 0.2 * CO)",
+            expected: 1,
+        })
+
+        // Set-piece crossing (the corner taker's pass):
+        // floor(0.7 * PA + 0.3 * BC) = floor(35 + 9) = 44.
+        const spCross = phasesEvent("CORNER")
+        spCross.phases[0].steps.push(stepWith(stepKinds.PASS, a, "decent", { passTypes: ["high"] }))
+        ;[player] = analyzePerformance([spCross], providerFor({ Passing: 50, "Ball Control": 30 }))
+        expect(player.actions["PASS|set piece"]).toMatchObject({
+            variant: "set piece",
+            skill: "Set Piece Cross",
+            skillValue: 44,
+            skillEffective: 44,
+            skillFormula: "Math.floor(0.7 * PA + 0.3 * BC)",
+            expected: 1,
+        })
+
+        // Free-kick crosses use the same set-piece crossing formula.
+        const fkCross = phasesEvent("FREE_KICK")
+        fkCross.phases[0].steps.push(stepWith(stepKinds.PASS, a, "decent", { passTypes: ["high"] }))
+        ;[player] = analyzePerformance([fkCross], providerFor({ Passing: 50, "Ball Control": 30 }))
+        expect(player.actions["PASS|set piece"]).toMatchObject({ skillValue: 44, expected: 1 })
+
+        // A restarted corner ("decided to restart the attack") is an ordinary
+        // pass: judged on Passing alone, not the crossing formula. The restart
+        // only affects that one pass — a later pass in the same phase is an
+        // ordinary pass too, not because it was "restarted" but because the
+        // delivery already happened.
+        const restarted = phasesEvent("CORNER")
+        restarted.phases[0].steps.push(stepWith(stepKinds.DECIDED_RESTART, a, null))
+        restarted.phases[0].steps.push(stepWith(stepKinds.PASS, a, "good", { passTypes: ["low"] }))
+        restarted.phases[0].steps.push(stepWith(stepKinds.PASS, a, "good", { passTypes: ["low"] }))
+        ;[player] = analyzePerformance([restarted], providerFor({ Passing: 50, "Ball Control": 30 }))
+        expect(player.actions.PASS).toMatchObject({ expected: 2 })
+        expect(player.actions["PASS|set piece"]).toBeUndefined()
+
+        // Conversely, a second pass after a direct delivery is also an
+        // ordinary pass: only the taker's delivery uses the crossing formula.
+        const deliveryThenPass = phasesEvent("CORNER")
+        deliveryThenPass.phases[0].steps.push(stepWith(stepKinds.PASS, a, "decent", { passTypes: ["high"] }))
+        deliveryThenPass.phases[0].steps.push(stepWith(stepKinds.PASS, a, "good", { passTypes: ["low"] }))
+        ;[player] = analyzePerformance([deliveryThenPass], providerFor({ Passing: 50, "Ball Control": 30 }))
+        expect(player.actions["PASS|set piece"]).toMatchObject({ skillValue: 44, expected: 1 })
+        expect(player.actions.PASS).toMatchObject({ skillValue: 50, expected: 1 })
+
+        // A pass inside an ordinary phase is still judged on Passing alone.
+        const plainPass = phasesEvent("MIDFIELD")
+        plainPass.phases[0].steps.push(stepWith(stepKinds.PASS, a, "good", { passTypes: ["high"] }))
+        ;[player] = analyzePerformance([plainPass], providerFor({ Passing: 50, "Ball Control": 30 }))
+        expect(player.actions.PASS).toMatchObject({ skillValue: 50, expected: 1 })
+        expect(player.actions["PASS|set piece"]).toBeUndefined()
+    })
+
     it("labels each action with its skill, variant and precise skill value", () => {
         const provider = providerFor(ownSkills)
         const a = { id: "1", name: "A" }
@@ -122,23 +342,26 @@ describe("over/underperformance engine", () => {
         ]
 
         const [player] = analyzePerformance(events, provider)
-        expect(player.actions["RECEPTION|aerial"]).toMatchObject({ kind: "RECEPTION", variant: "aerial", skill: "Aerial Ability", skillValue: 27 })
-        expect(player.actions["TACKLE|aerial"]).toMatchObject({ kind: "TACKLE", variant: "aerial", skill: "Aerial Ability" })
+        // Aerial duels are composite: AE combined with BC (reception) or
+        // TA (tackle) through the engine formula.
+        expect(player.actions["RECEPTION|aerial"]).toMatchObject({ kind: "RECEPTION", variant: "aerial", skill: "Aerial Reception", skillValue: 38, compositeSkill: true })
+        expect(player.actions["TACKLE|aerial"]).toMatchObject({ kind: "TACKLE", variant: "aerial", skill: "Aerial Tackle", compositeSkill: true })
         expect(player.actions["RECEPTION|ground"]).toMatchObject({ kind: "RECEPTION", variant: "ground", skill: "Ball Control", skillValue: 55 })
         expect(player.actions["TACKLE|ground"]).toMatchObject({ kind: "TACKLE", variant: "ground", skill: "Tackling" })
         expect(player.actions.SHOT).toMatchObject({ kind: "SHOT", variant: null, skill: "Scoring", skillValue: 56 })
         expect(player.actions.PASS).toMatchObject({ kind: "PASS", variant: null, skill: "Passing" })
     })
 
-    it("judges high balls against aerial skill and low balls against ground skills", () => {
+    it("judges high balls against the aerial-duel formulas and low balls against ground skills", () => {
         const provider = providerFor(ownSkills)
         const a = { id: "1", name: "A" }
         const events = [
             eventWith(
-                // High pass: reception and tackle go against Aerial Ability (poor, rank 1).
+                // High pass: reception against (BC 55*1.2 + AE 27*1.8)/3 = 38
+                // (weak), tackle against (TA 13*1.2 + AE 27*1.8)/3 = 19 (poor).
                 stepWith(stepKinds.PASS, a, "good", { passTypes: ["high"] }),
-                stepWith(stepKinds.RECEPTION, a, "weak"),    // poor skill, +1 (weak is one band above poor)
-                stepWith(stepKinds.TACKLE, a, "awful"),      // poor skill, -1
+                stepWith(stepKinds.RECEPTION, a, "weak"),    // weak skill band, 0
+                stepWith(stepKinds.TACKLE, a, "awful"),      // poor skill band, -1
             ),
             eventWith(
                 // Low pass: reception against Ball Control (good), tackle against Tackling (awful).
@@ -149,7 +372,7 @@ describe("over/underperformance engine", () => {
         ]
 
         const [player] = analyzePerformance(events, provider)
-        expect(player.actions["RECEPTION|aerial"]).toMatchObject({ over: 1, expected: 0, under: 0, approx: 0 })
+        expect(player.actions["RECEPTION|aerial"]).toMatchObject({ over: 0, expected: 1, under: 0, approx: 0 })
         expect(player.actions["TACKLE|aerial"]).toMatchObject({ over: 0, expected: 0, under: 1, approx: 0 })
         expect(player.actions["RECEPTION|ground"]).toMatchObject({ over: 0, expected: 1, under: 0, approx: 0 })
         expect(player.actions["TACKLE|ground"]).toMatchObject({ over: 0, expected: 1, under: 0, approx: 0 })
@@ -298,7 +521,7 @@ describe("over/underperformance engine", () => {
 
         // Form as saved from the player page: { value, description }.
         expect(analyzePerformance(events, providerFor(ownSkills, { value: 70, description: "Superb" }))[0].actions["TACKLE|ground"])
-            .toMatchObject({ under: 1, form: "Superb" })
+            .toMatchObject({ under: 1, form: "superb" }) // full label, lowercase like the report format
 
         // Awful form (-4) cannot push below 0: stays in the awful band.
         expect(analyzePerformance(events, providerFor(ownSkills, "awful"))[0].actions["TACKLE|ground"])
@@ -315,6 +538,17 @@ describe("over/underperformance engine", () => {
         expect(formModifierFor({ value: 7 })).toBe(4)       // denomination index 7 = superb (as saved by the player page)
         expect(formModifierFor(null)).toBe(0)
         expect(formModifierFor("unknown")).toBe(0)
+
+        // The player page stores the form description as the site displays
+        // it: the short label. Short and long only coincide for good, poor
+        // and weak — the others must not fall through to 0.
+        expect(formModifierFor("exc")).toBe(3)
+        expect(formModifierFor("sup")).toBe(4)
+        expect(formModifierFor("bri")).toBe(5)
+        expect(formModifierFor("awe")).toBe(6)
+        expect(formModifierFor("awf")).toBe(-4)
+        expect(formModifierFor({ description: "Exc" })).toBe(3)
+        expect(formModifierFor({ description: "Bri" })).toBe(5)
     })
 
     it("records the report evaluations and positions per player", () => {
@@ -363,12 +597,31 @@ describe("analysis page renderer", () => {
             analysisListener = globalThis.browser.runtime.onMessage.addListener.mock.calls[0][0]
         }
         const analysisData = parseMatch(loadFixture(fixtureName))
+        const roster = options.roster || (options.squads
+            ? Object.entries(options.squads).flatMap(([team, players]) =>
+                (players || []).map(player => ({ ...player, team })))
+            : null)
+        // Mirrors analyseMatch: id-less mentions resolve against the squads
+        // AND the report's own linked mentions.
+        const { playerByName } = squadLookups(options.squads)
+        const resolutionMap = mergedPlayerByName(playerByName, nameIdMapFromReport(analysisData.events))
+        resolveIdLessRefs(analysisData.events, resolutionMap)
         analysisData.performance = analyzePerformance(
             analysisData.events,
             options.skillProvider || createNullSkillProvider(),
             {},
-            options.roster || null,
+            roster,
         )
+        const awardScores = computeAwardScores(analysisData.events, analysisData.performance)
+        analysisData.awards = computeAwards(analysisData.events, analysisData.performance, awardScores)
+        analysisData.playerAwardPoints = awardPointsByPlayer(awardScores)
+        const collected = collectPositions(analysisData.events)
+        const reportPositions = positionsLookup(roster || [], collected)
+        const tracked = trackedSubstitutionPositions(analysisData.events, collected)
+        Object.assign(reportPositions.byId, tracked.byId)
+        Object.assign(reportPositions.byName, tracked.byName)
+        analysisData.playerPositionsById = reportPositions.byId
+        analysisData.playerPositionsByName = reportPositions.byName
         if (options.theme) analysisData.theme = options.theme
         document.body.replaceChildren()
         analysisListener({ type: "render", analysisData })
@@ -380,7 +633,10 @@ describe("analysis page renderer", () => {
         const text = document.body.textContent
         expect(text).toContain("Opportunity for")
         expect(text).toContain("GOAL")
-        expect(document.querySelectorAll("details").length).toBe(32)
+        // 32 event/opportunity details, the two award rows and the
+        // foul-only player's performance entry (all players fall under one
+        // "Unknown team" block without squads).
+        expect(document.querySelectorAll("details").length).toBe(35)
         const link = document.querySelector('a[href*="/en/player/"]')
         expect(link).not.toBeNull()
 
@@ -396,12 +652,15 @@ describe("analysis page renderer", () => {
     it("describes how each opportunity was resolved", async () => {
         await renderFixtureIntoPage("2026.11.20.madfighters.match")
 
-        const summaries = [...document.querySelectorAll("#resultContainer details > summary")].map(s => s.textContent)
-        const goalSummary = summaries.find(s => s.includes("GOAL"))
-        expect(goalSummary).toMatch(/scored by .+ \(.*shot.*\)/)
-        const foulSummary = summaries.find(s => s.includes("foul, attack over"))
+        const summaries = [...document.querySelectorAll("#resultContainer details > summary")]
+        const goalSummary = summaries.find(s => s.textContent.includes("GOAL"))
+        expect(goalSummary.textContent).toMatch(/scored by .+ \(.*shot.*\)/)
+        // Ball emoji before the GOAL label; badged players in the row title.
+        expect(goalSummary.textContent).toContain("\u26BD GOAL")
+        expect(goalSummary.querySelectorAll(".posBadge").length).toBeGreaterThan(0)
+        const foulSummary = summaries.find(s => s.textContent.includes("foul, attack over"))
         expect(foulSummary ?? "no offensive fouls in this fixture").toBeDefined()
-        const clearedSummary = summaries.find(s => s.includes("cleared —"))
+        const clearedSummary = summaries.map(s => s.textContent).find(s => s.includes("cleared —"))
         expect(clearedSummary).toMatch(/cleared by .+ \((penalty box|midfield)\)/)
 
         // The madfighters report has no offensive fouls; the balon report does.
@@ -409,6 +668,85 @@ describe("analysis page renderer", () => {
         const balonSummaries = [...document.querySelectorAll("#resultContainer details > summary")].map(s => s.textContent)
         const balonFoulSummary = balonSummaries.find(s => s.includes("foul, attack over"))
         expect(balonFoulSummary).toMatch(/foul by .+ \[/)
+    })
+
+    it("badges substitute entrants and card events on the events tab", async () => {
+        // Squads are needed to resolve the id-less substitution mentions.
+        // The badges come from the report's annotations plus substitution
+        // tracking: Neeleman wears RB on the sub line; the entrant Muškinja
+        // takes over his RB spot and is then moved to RWB — the tracked
+        // final position wins over the (synthetic) squads' GK and the
+        // move line's pre-move RB annotation.
+        const squads = {
+            "Legion Lublin F.C.": [
+                { id: "101", name: "Orry Neeleman", position: "CB" },
+                { id: "102", name: "Vladeta Muškinja", position: "GK" },
+            ],
+            "Fc Madfighters": [
+                { id: "103", name: "Squad Filler", position: "FW" },
+            ],
+        }
+        await renderFixtureIntoPage("2026.11.20.madfighters.match", { squads })
+
+        // Substitutions are ORDER lines and cards are step lines — plain
+        // spans on the events tab, not details summaries.
+        const spans = [...document.querySelectorAll("#resultContainer span")]
+        const subSpan = spans.find(s => s.textContent.includes("was substituted with"))
+        expect(subSpan).toBeDefined()
+        const badges = [...subSpan.querySelectorAll(".posBadge")].map(b => b.textContent)
+        expect(badges).toEqual(["RB", "RWB"])
+
+        // Yellow cards carry the card emoji.
+        const cardSpan = spans.find(s => s.textContent.includes("yellow card"))
+        expect(cardSpan).toBeDefined()
+        expect(cardSpan.textContent).toContain("\u{1F7E8} yellow card")
+    })
+
+    it("badges substitute entrants from the report annotations without squads", async () => {
+        // No squads: the id-less substitution mention cannot be resolved to
+        // an id from the squads, but the report annotates the entrant's
+        // position ([FW]) on every later line — the name-based fallback must
+        // badge him. Names the report links elsewhere (Jochymek) also become
+        // clickable links through the report's own name→id mentions.
+        await renderFixtureIntoPage("2026.12.13.eagles.match")
+
+        const spans = [...document.querySelectorAll("#resultContainer span")]
+        const subSpan = spans.find(s => s.textContent.includes("was substituted with Oleg Pułtorak"))
+        expect(subSpan).toBeDefined()
+        const badges = [...subSpan.querySelectorAll(".posBadge")].map(b => b.textContent)
+        expect(badges).toEqual(["FW", "FW"])
+
+        // Jochymek is linked in the report's event lines, so the id-less
+        // substitution mention resolves through the report's own name→id
+        // map: clickable link plus the FW badge from the order line itself.
+        // Skaza is tracked: as the entrant he takes over the replaced
+        // player's position (Jochymek's FW), so he is badged too.
+        const skazaSubSpan = spans.find(s => s.textContent.includes("was substituted with Michał Skaza"))
+        expect(skazaSubSpan).toBeDefined()
+        const jochymekLink = skazaSubSpan.querySelector("a[href*='/en/player/']")
+        expect(jochymekLink).not.toBeNull()
+        expect(jochymekLink.textContent).toBe("Ildefons Jochymek")
+        const skazaBadges = [...skazaSubSpan.querySelectorAll(".posBadge")].map(b => b.textContent)
+        expect(skazaBadges).toEqual(["FW", "FW"])
+    })
+
+    it("names the shooter on missed and post-hit opportunity summaries", async () => {
+        await renderFixtureIntoPage("2026.12.13.eagles.match")
+
+        const summaries = [...document.querySelectorAll("#resultContainer details > summary")]
+        const missed = summaries.find(s => s.textContent.includes("missed wide"))
+        expect(missed).toBeDefined()
+        // Same player-link styling as the other resolutions ("cleared by",
+        // "saved by", "foul by").
+        expect(missed.textContent).toContain("shot by Felix Arias")
+        expect(missed.querySelector("a[href*='/en/player/1760596']")).not.toBeNull()
+    })
+
+    it("marks injuries and injury escalations with emoji", async () => {
+        await renderFixtureIntoPage("2026.10.07.balon.match")
+        expect(document.body.textContent).toContain("\u{1F915} ")
+        await renderFixtureIntoPage("2026.11.08.radioactive.match")
+        expect(document.body.textContent).toContain("\u{1F635} ")
     })
 
     it("applies the theme probed from the game page", async () => {
@@ -425,6 +763,43 @@ describe("analysis page renderer", () => {
         expect(style.textContent).toContain("background-color: rgb(18, 32, 18)")
         expect(style.textContent).toContain("color: rgb(230, 230, 210)")
         expect(style.textContent).toContain("a { color: rgb(150, 190, 120)")
+    })
+
+    it("renders awards and goal assists", async () => {
+        const provider = {
+            getSnapshot: () => ({
+                skills: { Passing: 56, "Ball Control": 55, "Aerial Ability": 27, Tackling: 13, Scoring: 56, Reflex: 71, "Off. Pos.": 76 },
+                form: null,
+                timestamp: SNAPSHOT_TS,
+                formTimestamp: SNAPSHOT_TS,
+            }),
+        }
+        await renderFixtureIntoPage("2026.11.20.madfighters.match", { skillProvider: provider })
+
+        // Events tab: every goal summary names the assister when there was a
+        // final pass before the shot.
+        const summaries = [...document.querySelectorAll("#resultContainer details > summary")]
+        const goalSummaries = summaries.filter(s => s.textContent.includes("GOAL"))
+        expect(goalSummaries.length).toBeGreaterThan(0)
+        expect(goalSummaries.some(s => s.textContent.includes("assisted by"))).toBe(true)
+
+        // Performance tab: awards section with the trophy/poop rows and the
+        // transparent count x weight = points table when expanded.
+        document.querySelectorAll(".ma-tab-button")[1].click()
+        const pane = document.getElementById("performancePane")
+        expect(pane.textContent).toContain("Best & worst performers")
+        const awardRows = [...pane.querySelectorAll(".awardRow")]
+        expect(awardRows.length).toBeGreaterThanOrEqual(2)
+        const best = awardRows.find(row => row.classList.contains("awardBest"))
+        expect(best.querySelector("summary").textContent).toMatch(/\u{1F3C6}/u)
+        best.open = true
+        const table = best.querySelector("table.awardFactorsTable")
+        expect(table).not.toBeNull()
+        expect([...table.querySelectorAll("th")].map(th => th.textContent))
+            .toEqual(["Factor", "Count", "Weight", "Points"])
+        expect(table.textContent).toContain("Total")
+        const worst = awardRows.find(row => row.classList.contains("awardWorst"))
+        expect(worst.querySelector("summary").textContent).toMatch(/\u{1F4A9}/u)
     })
 
     it("renders the performance tab according to skill availability", async () => {
@@ -455,25 +830,83 @@ describe("analysis page renderer", () => {
         expect(playerEntries.length).toBeGreaterThan(0)
         const entry = playerEntries[0]
         const summary = entry.querySelector("summary").textContent
-        expect(summary).toMatch(/\d+ over — \d+ on par — \d+ under/)
-        // Position(s) played in the report, including swaps ("LM/RM").
-        expect(summary).toMatch(/\(\w+(\/\w+)?\)/)
+        expect(summary).toMatch(/\d+ over \d+ on par \d+ under/)
+        // Awarded points at the end of the row, plain number like the awards
+        // rows (negatives keep their minus).
+        expect(summary).toMatch(/\d+ pts$/)
+        // Hovering the points reveals the factor breakdown behind the total,
+        // one factor per line.
+        const scoreBadge = entry.querySelector("summary .performanceScore")
+        expect(scoreBadge.title).toMatch(/Total: [+-]?\d+ pts/)
+        expect(scoreBadge.title.includes("\n")).toBe(true)
+        // Position(s) played in the report as game-style badges, including
+        // swaps ("LM" and "RM" as two badges).
+        const badges = [...entry.querySelectorAll("summary .posBadge")].map(b => b.textContent)
+        expect(badges.length).toBeGreaterThan(0)
+        expect(badges.join("/")).toMatch(/^\w+(\/\w+)*$/)
+        // Players within a team are sorted by awarded points, best first.
+        const allEntries = [...pane.querySelectorAll("details.performancePlayer > summary .performanceScore")]
+            .map(b => parseInt(b.textContent, 10))
+        expect(allEntries).toEqual([...allEntries].sort((a, b) => b - a))
         // Hover tooltip shows which snapshot dates were used.
         expect(entry.title).toMatch(/Skill snapshot from/)
         expect(entry.title).toMatch(SNAPSHOT_TS)
 
-        // Expanding shows per-action rows with the responsible skill.
-        entry.open = true
-        const table = entry.querySelector("table.performanceTable")
-        expect(table).not.toBeNull()
-        const headerCells = [...table.querySelectorAll("th")].map(th => th.textContent)
+        // Expanding shows per-action rows with the responsible skill. Which
+        // player is listed first depends on the points sorting, so the
+        // per-action content is asserted across all expanded entries.
+        const headerCells = [...entry.querySelectorAll("table.performanceTable th")].map(th => th.textContent)
         expect(headerCells).toEqual(["Action", "Skill", "Over", "On par", "Under", "Evaluations"])
-        expect(table.textContent).toMatch(/Reception \(aerial\)/)
-        expect(table.textContent).toMatch(/Aerial Ability \d+/)
+        const allTablesText = playerEntries
+            .map(e => {
+                e.open = true
+                const t = e.querySelector("table.performanceTable")
+                return t ? t.textContent : ""
+            })
+            .join("\n")
+        expect(allTablesText).toMatch(/Reception \(aerial\)/)
+        // Aerial duels show the [Formula] placeholder like long shots; with
+        // AE 31, BC 59, TA 17 effective: reception 42, tackle 23.
+        expect(allTablesText).toMatch(/Reception \(aerial\)\[Formula\] 42 \(with superb form accounted for\)/)
+        expect(allTablesText).toMatch(/Tackle \(aerial\)\[Formula\] 23 \(with superb form accounted for\)/)
+        // Hovering the formula cell reveals the literal formula.
+        const formulaTitles = playerEntries
+            .flatMap(e => {
+                e.open = true
+                return [...e.querySelectorAll("table.performanceTable td[title]")].map(td => td.title)
+            })
+        expect(formulaTitles.some(t => t.includes("Math.min(AE, BC + 10)"))).toBe(true)
         // Effective value with the base + form modifier breakdown.
-        expect(table.textContent).toMatch(/Ball Control 59 \(55\+4 from Superb form\)/)
+        expect(allTablesText).toMatch(/Ball Control 59 \(55\+4 from superb form\)/)
         // Report evaluations for the action, e.g. "sup, good, dec".
-        expect(table.textContent).toMatch(/(sup|good|dec)/)
+        expect(allTablesText).toMatch(/(sup|good|dec)/)
+
+        // Hidden skills (denomination only): approximated actions show the
+        // judged band, including composite aerial duels — never "[Formula]
+        // null".
+        const approxProvider = {
+            getSnapshot: () => ({
+                skills: {
+                    Passing: { denom: 5 }, "Ball Control": { denom: 5 }, "Aerial Ability": { denom: 2 },
+                    Tackling: { denom: 1 }, Scoring: { denom: 5 }, Reflex: { denom: 8 }, "Off. Pos.": { denom: 8 },
+                },
+                form: null,
+                timestamp: SNAPSHOT_TS,
+                formTimestamp: SNAPSHOT_TS,
+            }),
+        }
+        await renderFixtureIntoPage("2026.11.20.madfighters.match", { skillProvider: approxProvider })
+        const approxPane = switchToPerformanceTab()
+        const approxText = [...approxPane.querySelectorAll("details.performancePlayer")]
+            .map(e => { e.open = true; return e.textContent })
+            .join("\n")
+        expect(approxText).toMatch(/\[Formula\] ~\w+/)
+        expect(approxText).not.toContain("[Formula] null")
+        // Fouls and cards carry no skill judgment, so they show as a line
+        // under the action table instead of an over/on par/under row.
+        const expandedText = playerEntries.map(e => { e.open = true; return e.textContent }).join("\n")
+        expect(expandedText).toMatch(/Fouls: 2/)
+        expect(expandedText).toMatch(/Yellow cards: 1/)
 
         // Every lineup player appears even without judged actions, marked
         // with 0; players without skill data say so explicitly.
@@ -484,10 +917,12 @@ describe("analysis page renderer", () => {
         await renderFixtureIntoPage("2026.11.20.madfighters.match", { skillProvider: provider, roster })
         const completePane = switchToPerformanceTab()
         const zeroEntries = [...completePane.querySelectorAll("details.performancePlayer > summary")]
-            .map(s => s.textContent)
-            .filter(text => text.includes("0 actions in the report"))
+            .filter(s => s.textContent.includes("0 actions in the report"))
         expect(zeroEntries.length).toBe(2)
-        expect(zeroEntries[0]).toContain("Opponent One (CB)")
+        expect(zeroEntries[0].textContent).toContain("Opponent One")
+        // Position as a game-style badge, even without judged actions.
+        const zeroBadges = [...zeroEntries[0].querySelectorAll(".posBadge")].map(b => b.textContent)
+        expect(zeroBadges).toEqual(["CB"])
         expect(completePane.textContent).not.toMatch(/No skill data yet/)
 
         await renderFixtureIntoPage("2026.11.20.madfighters.match", { roster })
@@ -816,6 +1251,87 @@ describe("match record squads", () => {
     })
 })
 
+describe("substitution position tracking", () => {
+    const order = (fields) => createMatchEvent(eventTypes.ORDER, fields)
+
+    it("seeds the entrant with the replaced player's position and tracks moves and switches", () => {
+        const events = [
+            order({
+                minute: 55,
+                orderType: orderTypes.SUBSTITUTION,
+                playerOut: createPlayerRef({ name: "Ildefons Jochymek", id: "11", position: "FW" }),
+                playerIn: createPlayerRef({ name: "Michał Skaza", id: "12" }),
+            }),
+            // The entrant is moved: the order line annotates the pre-move
+            // position; the tracked final position must become the new one.
+            order({
+                minute: 60,
+                orderType: orderTypes.POSITION_MOVE,
+                player: createPlayerRef({ name: "Michał Skaza", id: "12", position: "FW" }),
+                newPosition: "RM",
+            }),
+            order({
+                minute: 70,
+                orderType: orderTypes.SUBSTITUTION,
+                playerOut: createPlayerRef({ name: "Orry Neeleman", id: "13", position: "LB" }),
+                playerIn: createPlayerRef({ name: "New Entrant", id: "14" }),
+            }),
+            // A tracked entrant switches with another tracked entrant.
+            order({
+                minute: 75,
+                orderType: orderTypes.POSITION_SWITCH,
+                playerA: createPlayerRef({ name: "Michał Skaza", id: "12", position: "RM" }),
+                playerB: createPlayerRef({ name: "New Entrant", id: "14", position: "LB" }),
+            }),
+        ]
+        const tracked = trackedSubstitutionPositions(events)
+        expect(tracked.byId["12"]).toEqual(["LB"])
+        expect(tracked.byId["14"]).toEqual(["RM"])
+    })
+
+    it("tracks by name when the entrant has no id and falls back to annotations for the replaced player", () => {
+        const events = [
+            order({
+                minute: 30,
+                orderType: orderTypes.SUBSTITUTION,
+                // No annotation on the order line: the replaced player's
+                // position comes from his collected annotations instead.
+                playerOut: createPlayerRef({ name: "Some Starter", id: "21" }),
+                playerIn: createPlayerRef({ name: "Michał  Skaza" }),
+            }),
+            order({
+                minute: 60,
+                orderType: orderTypes.POSITION_MOVE,
+                player: createPlayerRef({ name: "Michał Skaza" }),
+                newPosition: "CM",
+            }),
+        ]
+        const annotations = {
+            byId: { "21": ["DM", "DM"] },
+            byName: {},
+        }
+        const tracked = trackedSubstitutionPositions(events, annotations)
+        // Name keys follow the collectPositions normalization (whitespace
+        // collapsed), so the entrant's irregularly spaced report name matches.
+        expect(tracked.byName["michał skaza"]).toEqual(["CM"])
+        expect(tracked.byId["21"]).toBeUndefined()
+    })
+
+    it("ignores moves and switches of players never substituted in", () => {
+        const events = [
+            order({
+                minute: 40,
+                orderType: orderTypes.POSITION_MOVE,
+                player: createPlayerRef({ name: "A Starter", id: "31", position: "CB" }),
+                newPosition: "LB",
+            }),
+        ]
+        const tracked = trackedSubstitutionPositions(events)
+        expect(tracked.byId).toEqual({})
+        expect(tracked.byName).toEqual({})
+    })
+})
+
 describe("id-less mention resolution", () => {
     it("resolves isolate-order targets and tired markers to ids from the squads", async () => {
         const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
@@ -849,7 +1365,7 @@ describe("id-less mention resolution", () => {
         expect(analysisData.performance.find(p => p.id === "1767464").team).toBe("Legion Lublin F.C.")
     })
 
-    it("leaves mentions unknown to the squads id-less instead of guessing", async () => {
+    it("resolves id-less mentions from the report's own links when squads omit the player", async () => {
         const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
         const squads = {
             "Fc Madfighters": [{ id: "1754307", name: "Horacy Jędryka", position: "FW" }],
@@ -860,11 +1376,262 @@ describe("id-less mention resolution", () => {
             { squads },
         )
 
-        // Nobody from Legion is in the squads here: their id-less mentions
-        // cannot be resolved and are reported as unresolved, never guessed.
-        const unresolvedAlegre = analysisData.events
+        // Nobody from Legion is in the squads here, but Alegre is linked in
+        // the report's opportunity lines: his id-less mentions (tired
+        // markers, orders) resolve through the report's own name→id map.
+        const alegreRefs = analysisData.events
             .flatMap(e => [e.player, e.playerIn, e.playerOut])
-            .some(ref => ref && ref.name && ref.name.includes("Alegre") && !ref.id)
-        expect(unresolvedAlegre).toBe(true)
+            .filter(ref => ref && ref.name && ref.name.includes("Alegre"))
+        expect(alegreRefs.length).toBeGreaterThan(0)
+        for (const ref of alegreRefs) {
+            expect(ref.id).toBe("1773252")
+        }
+    })
+})
+
+describe("awards engine", () => {
+    const SKILLS = {
+        Passing: 50,        // good
+        "Ball Control": 50,
+        "Aerial Ability": 50,
+        Tackling: 50,
+        Scoring: 60,        // excellent
+        Constitution: 50,
+        Reflex: 71,         // superb
+    }
+
+    function providerFor() {
+        return {
+            getSnapshot: () => ({ skills: SKILLS, form: null, timestamp: SNAPSHOT_TS, formTimestamp: SNAPSHOT_TS }),
+        }
+    }
+
+    function stepWith(kind, actor, quality, extra = {}) {
+        return { kind, actor, actors: [actor], quality, ...extra }
+    }
+
+    function goalEvent({ minute, team, scorer, assister, keeper, keeperQuality = "superb" }) {
+        const opportunity = createOpportunity({ minute, team, scoreAfter: null })
+        const passPhase = createPhase("PENALTY_BOX")
+        passPhase.steps.push(stepWith("PASS", assister, "good", { passTypes: ["low"], actors: [assister, scorer] }))
+        opportunity.phases.push(passPhase)
+        const shotPhase = createPhase("GOAL_ATTEMPT")
+        shotPhase.steps.push(stepWith("SHOT", scorer, "excellent"))
+        if (keeper) shotPhase.steps.push(stepWith("GK_EFFORT", keeper, keeperQuality))
+        opportunity.phases.push(shotPhase)
+        opportunity.outcome = "GOAL"
+        return opportunity
+    }
+
+    it("collects per-step judgments with their opportunity context", () => {
+        const a = { id: "1", name: "A" }
+        const phase = createPhase("MIDFIELD")
+        phase.steps.push(stepWith("PASS", a, "brilliant"))
+        const opportunity = createOpportunity({ minute: 1, team: "Home" })
+        opportunity.phases.push(phase)
+        const [player] = analyzePerformance([opportunity], providerFor(), { "1": "Home" })
+        expect(player.judgedSteps).toEqual([
+            { kind: "PASS", diff: 3, approx: false, phaseType: "MIDFIELD", eventTeam: "Home", outcome: null, stepIndex: 0 },
+        ])
+    })
+
+    it("awards goals, assists and the hat-trick bonus", () => {
+        const scorer = { id: "2", name: "B" }
+        const assister = { id: "1", name: "A" }
+        const keeper = { id: "3", name: "K" }
+        const events = [1, 2, 3].map(minute =>
+            goalEvent({ minute, team: "Home", scorer, assister, keeper }))
+
+        const performance = analyzePerformance(events, providerFor(), {
+            "1": "Home", "2": "Home", "3": "Away",
+        })
+        const awards = computeAwards(events, performance)
+
+        const home = awards.find(entry => entry.team === "Home")
+        // Scorer: 3 goals (30) + hat-trick bonus (10).
+        expect(home.best.player.name).toBe("B")
+        expect(home.best.total).toBe(40)
+        expect(home.best.factors.map(f => f.key)).toEqual(["goal", "hattrickBonus"])
+        // Assister: 3 assists (18) — the best of the rest, hence the "worst"
+        // row despite the positive total.
+        expect(home.worst.player.name).toBe("A")
+        expect(home.worst.total).toBe(18)
+
+        // The away keeper is the only involved away player, and with no
+        // over/under and no clean sheet (his team conceded 3) he has no
+        // factors at all.
+        const away = awards.find(entry => entry.team === "Away")
+        expect(away.best).toBeNull()
+        expect(away.worst).toBeNull()
+
+        // The per-player points map covers every scored player with the same
+        // accounting as the award rows, including factor-less players at 0.
+        const points = awardPointsByPlayer(computeAwardScores(events, performance))
+        expect(points["2"].total).toBe(40)
+        expect(points["1"].total).toBe(18)
+        expect(points["2"].factors.map(f => f.key)).toEqual(["goal", "hattrickBonus"])
+        expect(points["3"]).toEqual({ total: 0, factors: [] })
+    })
+
+    it("awards a clean sheet to a keeper facing at least 3 shots", () => {
+        const striker = { id: "9", name: "S" }
+        const keeper = { id: "3", name: "H" }
+        const events = [1, 2, 3].map(minute => {
+            const opportunity = createOpportunity({ minute, team: "Away", scoreAfter: null })
+            const shotPhase = createPhase("GOAL_ATTEMPT")
+            shotPhase.steps.push(stepWith("SHOT", striker, "weak"))
+            shotPhase.steps.push(stepWith("GK_EFFORT", keeper, "superb"))
+            opportunity.phases.push(shotPhase)
+            opportunity.outcome = "SAVED"
+            return opportunity
+        })
+
+        const performance = analyzePerformance(events, providerFor(), {
+            "3": "Home", "9": "Away",
+        })
+        const [home] = computeAwards(events, performance)
+        // Keeper: clean sheet facing 3 shots, no over/under.
+        expect(home.best.player.name).toBe("H")
+        expect(home.best.total).toBe(12)
+        expect(home.best.factors.map(f => f.key)).toEqual(["cleanSheet"])
+    })
+
+    it("penalizes fouls, cards and underperformance leading to conceded goals", () => {
+        const scorer = { id: "9", name: "Opponent" }
+        const keeper = { id: "3", name: "GK" }
+        const offender = { id: "4", name: "D" }
+        const goal = goalEvent({
+            minute: 1, team: "Away", scorer,
+            assister: { id: "8", name: "Mate" }, keeper,
+            keeperQuality: "excellent", // under on the conceded shot
+        })
+        goal.phases[1].steps.push(stepWith("TACKLE", offender, "awful")) // under in a conceded goal
+
+        const foulEvent = createOpportunity({ minute: 2, team: "Home" })
+        const foulPhase = createPhase("MIDFIELD")
+        foulPhase.steps.push(stepWith("TACKLE", offender, "good"))
+        foulPhase.steps.push(stepWith("FOUL", offender, null))
+        foulPhase.steps.push(stepWith("CARD", offender, null, { card: "yellow" }))
+        foulEvent.phases.push(foulPhase)
+        foulEvent.outcome = "FREE_KICK_CONCEDED"
+
+        const events = [goal, foulEvent]
+        const performance = analyzePerformance(events, providerFor(), {
+            "3": "Home", "4": "Home", "9": "Away", "8": "Away",
+        })
+        const awards = computeAwards(events, performance)
+        const home = awards.find(entry => entry.team === "Home")
+
+        // GK: the under itself (-2) and the conceded shot while
+        // underperforming (-8) — net -10, still the highest total at home,
+        // hence "best". Defender D nets -12 (conceded-goal tackle -5, foul
+        // -3, yellow card -5, under -2, against tackle held +3) — the worst.
+        expect(home.best.player.name).toBe("GK")
+        expect(home.best.factors.map(f => f.key)).toEqual(["under", "concededGoalGk"])
+        expect(home.best.total).toBe(-10)
+        expect(home.worst.player.name).toBe("D")
+        expect(home.worst.total).toBe(-12)
+        expect(home.worst.factors.map(f => f.key)).toEqual(["tackleHeld", "under", "concededGoalDefender", "foul", "yellowCard"])
+    })
+
+    it("penalizes lost duels and intercepted or blocked passes", () => {
+        const loser = { id: "1", name: "M" }
+        const winner = { id: "2", name: "D" }
+        const mate = { id: "5", name: "T" }
+
+        // Duel lost: reception answered by a tackle, the defender clears —
+        // no "took control" by the attacker afterwards.
+        const lost = createOpportunity({ minute: 1, team: "Home", scoreAfter: null })
+        const lostPhase = createPhase("MIDFIELD")
+        lostPhase.steps.push(stepWith("RECEPTION", loser, "weak"))
+        lostPhase.steps.push(stepWith("TACKLE", winner, "excellent"))
+        lostPhase.steps.push(stepWith("CLEARANCE", winner, null))
+        lost.phases.push(lostPhase)
+        lost.outcome = "CLEARED"
+
+        // Duel won: the attacker takes control right after the tackle.
+        const won = createOpportunity({ minute: 2, team: "Home", scoreAfter: null })
+        const wonPhase = createPhase("MIDFIELD")
+        wonPhase.steps.push(stepWith("RECEPTION", loser, "weak"))
+        wonPhase.steps.push(stepWith("TACKLE", winner, "poor"))
+        wonPhase.steps.push(stepWith("CONTROL", loser, null))
+        won.phases.push(wonPhase)
+
+        // Pass intercepted (also by the goalkeeper): counts only when the
+        // passer underperformed on the pass (weak pass on good skills).
+        const intercepted = createOpportunity({ minute: 3, team: "Home", scoreAfter: null })
+        const intPhase = createPhase("MIDFIELD")
+        intPhase.steps.push(stepWith("PASS", loser, "weak", { passTypes: ["low"], actors: [loser, mate] }))
+        intPhase.steps.push(stepWith("INTERCEPTION", winner, null))
+        intercepted.phases.push(intPhase)
+        intercepted.outcome = "INTERCEPTED"
+
+        // Pass blocked while the passer underperformed: possession lost.
+        const blocked = createOpportunity({ minute: 4, team: "Home", scoreAfter: null })
+        const blockedPhase = createPhase("MIDFIELD")
+        blockedPhase.steps.push(stepWith("PASS", loser, "weak", { passTypes: ["low"], actors: [loser, mate] }))
+        blockedPhase.steps.push(stepWith("BLOCK", null, null, { what: "pass" }))
+        blocked.phases.push(blockedPhase)
+        blocked.outcome = "BLOCKED"
+
+        // A well-judged pass that was cut out anyway is not the passer's
+        // fault: no possession loss.
+        const cutOut = createOpportunity({ minute: 5, team: "Home", scoreAfter: null })
+        const cutPhase = createPhase("MIDFIELD")
+        cutPhase.steps.push(stepWith("PASS", loser, "good", { passTypes: ["low"], actors: [loser, mate] }))
+        cutPhase.steps.push(stepWith("INTERCEPTION", winner, null))
+        cutOut.phases.push(cutPhase)
+        cutOut.outcome = "INTERCEPTED"
+
+        // A well-judged duel that was lost anyway is not the attacker's
+        // fault: no possession loss.
+        const duelExpected = createOpportunity({ minute: 6, team: "Home", scoreAfter: null })
+        const duelExpectedPhase = createPhase("MIDFIELD")
+        duelExpectedPhase.steps.push(stepWith("RECEPTION", loser, "good"))
+        duelExpectedPhase.steps.push(stepWith("TACKLE", winner, "excellent"))
+        duelExpectedPhase.steps.push(stepWith("CLEARANCE", winner, null))
+        duelExpected.phases.push(duelExpectedPhase)
+        duelExpected.outcome = "CLEARED"
+
+        // A lost dribble counts too: it is judged against Ball Control.
+        const dribbleLost = createOpportunity({ minute: 7, team: "Home", scoreAfter: null })
+        const dribblePhase = createPhase("MIDFIELD")
+        dribblePhase.steps.push(stepWith("DRIBBLE", loser, "weak"))
+        dribblePhase.steps.push(stepWith("TACKLE", winner, "excellent"))
+        dribblePhase.steps.push(stepWith("CLEARANCE", winner, null))
+        dribbleLost.phases.push(dribblePhase)
+        dribbleLost.outcome = "CLEARED"
+
+        const events = [lost, won, intercepted, blocked, cutOut, duelExpected, dribbleLost]
+        const performance = analyzePerformance(events, providerFor(), { "1": "Home", "2": "Away", "5": "Home" })
+        const scores = computeAwardScores(events, performance)
+        // One underperformed lost duel + one underperformed lost dribble + one
+        // underperformed intercepted pass + one underperformed blocked pass;
+        // the won duel, the well-judged duel and the well-judged intercepted
+        // pass are free.
+        expect(scores.get("1").possessionsLost).toBe(4)
+        // The defender wins the duels: no possession losses for him.
+        expect(scores.get("2")?.possessionsLost ?? 0).toBe(0)
+        const [factor] = awardFactorsFor(scores.get("1")).filter(f => f.key === "possessionLost")
+        expect(factor).toEqual({ key: "possessionLost", label: "Possessions lost", count: 4, weight: -1, points: -4 })
+    })
+
+    it("caps the accumulating factors", () => {
+        const a = { id: "1", name: "A" }
+        const events = []
+        for (let minute = 1; minute <= 15; minute++) {
+            const opportunity = createOpportunity({ minute, team: "Home" })
+            const phase = createPhase("MIDFIELD")
+            // Masterful against a good skill: over every time.
+            phase.steps.push(stepWith("PASS", a, "masterful"))
+            opportunity.phases.push(phase)
+            events.push(opportunity)
+        }
+        const performance = analyzePerformance(events, providerFor(), { "1": "Home" })
+        const [awards] = computeAwards(events, performance)
+        const factors = Object.fromEntries(awards.best.factors.map(f => [f.key, f]))
+        expect(factors.over.points).toBe(AWARD_WEIGHTS.overCap)
+        expect(factors.over.label).toContain("capped")
+        expect(awards.best.total).toBe(AWARD_WEIGHTS.overCap)
     })
 })

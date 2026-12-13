@@ -591,6 +591,27 @@ function squadsFromMatchData(matchData, matchPlayers) {
         squads[teamName].push({ id: String(row.playerId), name: row.name, position: row.position || null })
     }
     if (Object.keys(squads).length > 0) {
+        // matchPlayers can be incomplete (e.g. written by an older version
+        // before substitutes were gathered): players missing from it but
+        // present in the saved lineups still belong to the squads, so their
+        // id-less report mentions resolve and their names stay clickable.
+        const mergeLineup = (teamName, lineup) => {
+            if (!teamName || !Array.isArray(lineup)) return
+            if (!squads[teamName]) squads[teamName] = []
+            const knownIds = new Set(squads[teamName].map(player => player.id))
+            for (const player of lineup) {
+                if (player && player.id != null && !knownIds.has(String(player.id))) {
+                    squads[teamName].push({ id: String(player.id), name: player.name, position: player.position || null })
+                    knownIds.add(String(player.id))
+                }
+            }
+        }
+        // Finishing lineups first: an entrant's finishing position is the
+        // one he actually played, the starting one predates his entry.
+        mergeLineup(matchData.homeTeamName, matchData.finishingLineups && matchData.finishingLineups.home)
+        mergeLineup(matchData.awayTeamName, matchData.finishingLineups && matchData.finishingLineups.away)
+        mergeLineup(matchData.homeTeamName, matchData.startingLineups && matchData.startingLineups.home)
+        mergeLineup(matchData.awayTeamName, matchData.startingLineups && matchData.startingLineups.away)
         fillMissingPositionsFromLineups(squads, matchData)
         return squads
     }

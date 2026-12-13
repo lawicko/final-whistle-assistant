@@ -109,3 +109,9 @@
 - Over/underperformance engine: report actions are judged against the skills and form collected for each player, with support for hidden skills (approximations) and dated snapshots picked per match date
 - Performance tab lists every match-day player for both teams, grouped by club (with flags); players without judged actions are marked with 0 actions
 - Missing-skills popup on the match page: opens the profiles of every match-day player whose skills or form are not collected yet; the Analyze button appears once collection is complete (or the popup is dismissed)
+- Substituted-in players get the position of the player they replaced, tracked through in-match position moves and swaps; players mentioned in the report without an id are resolved against the squads and the report's own links
+- Player names in event titles are always clickable links; missed shots and post hits show who was shooting
+- Injuries are marked with 🤕 and injury escalations with 😵 in the timeline
+- Best & worst performers with awarded points per player (plain number, factor breakdown on hover); award factors include fouls, yellow cards, conceded-goal mistakes for keepers and defenders, clean sheets and possessions lost (-1 per underperformed lost duel, intercepted or blocked pass)
+- Fouls and cards are listed in a line under the performance tab's action table (they carry no skill judgment, so no over/on par/under columns)
+- Aerial duels are judged with the game manual formula: (BC or TA × 1.2 + AE × 1.8) / 3, with AE counted at most 10 points above BC/TA; displayed as `[Formula]` like long shots, with band labels for hidden skills

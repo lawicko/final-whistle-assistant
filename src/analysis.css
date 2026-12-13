@@ -108,10 +108,84 @@ details > summary {
     padding: 0.15rem 0;
 }
 
+/* Awarded points at the end of the folded player row. */
+.performanceScore {
+    font-weight: 700;
+}
+
+/* Fouls and cards under a player's action table: no skill judgment, so no
+   over/on par/under columns — just a muted line of counts. */
+.performanceUnjudged {
+    margin: -0.5rem 0 1rem;
+    color: #ffffff99;
+}
+
+/* Position indicator badges, styled like the game's lineup badges:
+   goalkeepers green, forwards dark red, midfielders gold, defenders teal,
+   everything else (bench, unknown) gray. */
+.posBadge {
+    display: inline-block;
+    min-width: 2.4em;
+    padding: 0.05rem 0.3rem;
+    margin: 0 0.2rem;
+    border-radius: 3px;
+    background: #6c757d;
+    color: #ffffff;
+    font-size: 0.82em;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.posBadge.pos-GK { background: #2f9e44; }
+.posBadge.pos-FW { background: #a94442; }
+.posBadge.pos-LM,
+.posBadge.pos-RM,
+.posBadge.pos-CM,
+.posBadge.pos-DM,
+.posBadge.pos-AM { background: #a3862d; }
+.posBadge.pos-LB,
+.posBadge.pos-RB,
+.posBadge.pos-CB,
+.posBadge.pos-LWB,
+.posBadge.pos-RWB { background: #2e7f8c; }
+
 .performanceNoData {
     opacity: 0.7;
     font-style: italic;
     margin-bottom: 0.5rem;
+}
+
+/* Best/worst performer awards. */
+.awardsTeam {
+    margin-bottom: 0.75rem;
+}
+
+.awardRow {
+    margin-bottom: 0.3rem;
+    padding-left: 0.4rem;
+}
+
+.awardBest {
+    border-left: 3px solid #d4a017;
+}
+
+.awardWorst {
+    border-left: 3px solid #b04a4a;
+}
+
+.awardRow > summary {
+    cursor: pointer;
+    padding: 0.15rem 0;
+}
+
+.awardFactorsTable td:not(:first-child),
+.awardFactorsTable th:not(:first-child) {
+    text-align: center;
+}
+
+.awardTotalRow td {
+    font-weight: bold;
 }
 
 /* Club flag next to the team headings (game markup "flag flag-xx" is
