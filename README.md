@@ -290,3 +290,9 @@ Here is an overview of features per page:
 - better readable player tags
 - simple row highlighting (click)
 - advanced row highlighting (keyboard shortcuts)
+
+### /training
+#### Reports
+- better readable player tags
+- simple row highlighting in the Reports tab
+- estimated potential (EP) and advanced development (AD) info

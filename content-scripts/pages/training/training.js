@@ -5,16 +5,11 @@ import { addTableRowsHighlightingForTraining } from '../../shared/row_highlight.
 import { processTags } from '../../shared/tags.js'
 import * as db from '../../database/db_access.js'
 import * as dbUtils from '../../database/db_utils.js'
+import * as discovery from "./training+discovery.js"
 
 export async function processTrainingPage() {
     console.info(`${utils.version} 🏋️ Processing training page`)
-    const pattern = /training(?:#(.*))?/
-    const match = window.location.href.match(pattern)
-
-    let selectedTab = "Reports"
-    if (match && match[1]) {
-        selectedTab = match[1]
-    }
+    const selectedTab = discovery.getSelectedTab()
     switch (selectedTab) {
         case "Reports":
             await tryTagsProcessing()
@@ -40,9 +35,8 @@ export async function processTrainingPage() {
 async function updateAdditionalInfo(checkboxesData) {
     console.info(`${utils.version} 📝 Updating additional info`)
 
-    let trainingFeed = document.querySelector("div.training-feed")
-    if (!trainingFeed) { return } // site not loaded yet
-    let rows = trainingFeed.querySelectorAll("article.training-feed-row")
+    const rows = discovery.getTrainingFeedRows()
+    if (!rows.length) { return } // site not loaded yet
     for (const row of rows) {
         const playerID = listUtils.id(row)
         if (!playerID) continue
