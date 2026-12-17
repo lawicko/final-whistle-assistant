@@ -52,8 +52,7 @@ async function processLoadedPlayerPage() {
 
     let checkboxesData = await getCheckboxesDataFromDB()
     checkboxesData = { "specialTalents": checkboxesData.specialTalents }
-    const checkboxInsertionPointQuery = "div.player-detail-header div.player-detail-header-title"
-    const checkboxInsertionPoint = document.querySelector(checkboxInsertionPointQuery)
+    const checkboxInsertionPoint = discovery.getCheckboxInsertionPoint()
     if (checkboxInsertionPoint) {
         insertCheckboxesForData(
             { node: checkboxInsertionPoint, method: "after" },
@@ -61,7 +60,7 @@ async function processLoadedPlayerPage() {
             (cData) => { applyAdditionalInfo(cData, playerDataFromPage, true) }
         )
     } else {
-        console.warn("Could not find checkbox insertion point. Query:", checkboxInsertionPointQuery)
+        console.warn("Could not find checkbox insertion point. Selector:", discovery.checkboxInsertionPointSelector)
     }
 
     const coreSkillsTable = discovery.getCoreSkillsTable()

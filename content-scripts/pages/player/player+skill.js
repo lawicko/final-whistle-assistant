@@ -16,7 +16,7 @@ export function applyAdditionalInfo(checkboxesData, playerData, animate = false)
 
     try {
         if (specialTalents) {
-            const skillRows = document.querySelectorAll("table.player-skill-table > tbody > tr.pointer, table.player-skill-table > tbody > tr.over-train-marker")
+            const skillRows = discovery.getPlayerSkillRows()
             if (needsUpdateSpecialTalents(skillRows, stCheckbox)) {
                 const skills = getPlayerSkills(skillRows)
                 console.debug("Player skills:", skills)

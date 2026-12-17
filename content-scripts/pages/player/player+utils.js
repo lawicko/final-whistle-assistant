@@ -1,8 +1,13 @@
 import * as utils from '../../core/utils.js'
 import * as uiUtils from '../../core/ui_utils.js'
 
+// These selectors live here instead of player+discovery.js because
+// player+discovery.js imports this module (an import would be circular).
+const ageElementSelector = "fw-player-age > span > span"
+const seasonsLeftElementSelector = "fw-player-age > span:last-of-type"
+
 export function getPlayerAge() {
-    const ageElement = document.querySelector("fw-player-age > span > span")
+    const ageElement = document.querySelector(ageElementSelector)
     if (!ageElement) return undefined
 
     const regex = /(?:(?<years>\d+)\s*y)?(?:,\s*)?(?:(?<months>\d+)\s*m)?(?:,\s*)?(?:(?<days>\d+)\s*d)?/;
@@ -17,7 +22,7 @@ export function getPlayerAge() {
 }
 
 export function getSeasonsLeftAsYouth() {
-    const seasonsLeftElement = document.querySelector("fw-player-age > span:last-of-type")
+    const seasonsLeftElement = document.querySelector(seasonsLeftElementSelector)
     if (!seasonsLeftElement) return undefined
     return parseNumbersOnPlayerPage(seasonsLeftElement)
 }

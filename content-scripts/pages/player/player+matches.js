@@ -1,12 +1,13 @@
 import * as db from '../../database/db_access.js'
 import * as utils from '../../core/utils.js'
+import * as discovery from "./player+discovery.js"
 import { processPlayedMatches } from '../../shared/match_data_gathering_indicators.js'
 import { addYAndSLabelsForMatchBadges } from '../../shared/y_and_s_labels_for_match_badges.js'
 
 export async function processPlayerMatchesTab(playerDataFromPage) {
     console.info(`⏳ ${utils.version} Processing player matches tab...`)
     const detailsHeaderID = utils.pluginNodeClass + "DetailsHeader"
-    const tableHeaderRow = document.querySelector("table.player-detail-matches-table > thead > tr")
+    const tableHeaderRow = discovery.getMatchesTableHeaderRow()
     if (!tableHeaderRow) return // site not loaded yet
     const exitingDetails = tableHeaderRow.querySelector(`th#${detailsHeaderID}`)
     if (!exitingDetails) {
@@ -20,7 +21,7 @@ export async function processPlayerMatchesTab(playerDataFromPage) {
     const matchPlayers = await db.getMatchPlayersForPlayer(playerDataFromPage.id)
     // console.info("matchPlayers", matchPlayers.map(m => `https://www.finalwhistle.org/en/match/${m.matchId}`))
 
-    const playedMatchesContainers = document.querySelectorAll("table.player-detail-matches-table > tbody > tr")
+    const playedMatchesContainers = discovery.getMatchesTableRows()
     // console.info("playedMatchesContainers", playedMatchesContainers)
 
     if (playedMatchesContainers.length > 0) {
@@ -46,7 +47,7 @@ export async function processPlayerMatchesTab(playerDataFromPage) {
         const olderRecordedMatchPlayers = matchPlayers.filter(mp => new Date(mp.date) < lastVisibleMatchDate).sort((a, b) => new Date(b.date) - new Date(a.date))
         // console.info("olderRecordedMatchPlayers", olderRecordedMatchPlayers)
 
-        const tBody = document.querySelector("table.player-detail-matches-table > tbody")
+        const tBody = discovery.getMatchesTableBody()
         // console.info("tbody to append new cells", tBody)
         for (const matchPlayer of olderRecordedMatchPlayers) {
             const cloneID = utils.pluginNodeClass + `_${matchPlayer.matchId}`
@@ -173,7 +174,7 @@ export async function processPlayerMatchesTab(playerDataFromPage) {
             }
         }
 
-        const updatedMatchesContainers = document.querySelectorAll("table.player-detail-matches-table > tbody > tr")
+        const updatedMatchesContainers = discovery.getMatchesTableRows()
         updateRecentStatistics(updatedMatchesContainers, {
             matchPlayers: matchPlayers,
             matchLinkContainerQuery: "td:has(fw-club-hover)",

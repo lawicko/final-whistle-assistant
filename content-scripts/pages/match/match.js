@@ -1,10 +1,10 @@
 import * as utils from '../../core/utils.js'
-import * as uiUtils from '../../core/ui_utils.js'
 import * as db from '../../database/db_access.js'
 import { analyseMatch } from './match_analyser.js';
 import { showMissingSkillsPopup } from './match_analyzer/missing_skills_popup.js'
 import * as integrationUtils from '../../integrations/integrations_utls.js'
 import { createUpdateSkipper } from '../../shared/update_skip.js'
+import * as discovery from './match+discovery.js'
 
 const skipMatchUpdate = createUpdateSkipper()
 
@@ -14,12 +14,12 @@ export async function processMatch() {
         return
     }
     console.info(`⏳ ${utils.version} Processing match ${utils.lastPathComponent(window.location.pathname)}`)
-    const dateElement = document.querySelector('div.col-md-2:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2)')
-    const homeTeamElement = document.querySelector('div.col-lg-6:nth-child(1) > div:nth-child(1) > div:nth-child(1) > h5:nth-child(1) > a:nth-child(2)')
-    const homeTeamFlagElement = document.querySelector('div.col-lg-6:nth-child(1) > div:nth-child(1) > div:nth-child(1) > h5:nth-child(1) > fw-flag')
-    const awayTeamElement = document.querySelector('div.col-lg-6:nth-child(2) > div:nth-child(1) > div:nth-child(1) > h5:nth-child(1) > a:nth-child(2)')
-    const awayTeamFlagElement = document.querySelector('div.col-lg-6:nth-child(2) > div:nth-child(1) > div:nth-child(1) > h5:nth-child(1) > fw-flag')
-    if (dateElement && dateElement.textContent && homeTeamElement && homeTeamElement.textContent && awayTeamElement && awayTeamElement.textContent) {
+    const dateElement = discovery.getMatchDateElement()
+    const homeTeamElement = discovery.getHomeTeamElement()
+    const homeTeamFlagElement = discovery.getHomeTeamFlagElement()
+    const awayTeamElement = discovery.getAwayTeamElement()
+    const awayTeamFlagElement = discovery.getAwayTeamFlagElement()
+    if (discovery.isMatchHeaderLoaded()) {
         console.info(`⚽ Processing match from`, dateElement.textContent.trim(), 'between', homeTeamElement.textContent.trim(), 'and', awayTeamElement.textContent.trim())
     } else {
         console.info(`📄 Match processing finished, page not loaded yet (can't find match date or home and away teams)`)
@@ -32,14 +32,19 @@ export async function processMatch() {
 }
 
 async function processLoadedMatchPage() {
-    const competitionSymbol = document.querySelector('div[touranchor="match.header"] div.card-body small > i.bi-trophy')
+    const dateElement = discovery.getMatchDateElement()
+    const homeTeamElement = discovery.getHomeTeamElement()
+    const homeTeamFlagElement = discovery.getHomeTeamFlagElement()
+    const awayTeamElement = discovery.getAwayTeamElement()
+    const awayTeamFlagElement = discovery.getAwayTeamFlagElement()
+    const competitionSymbol = discovery.getCompetitionSymbol()
     const competitionNameTextValue = competitionSymbol.parentNode.nextElementSibling.textContent
     const competitionName = competitionNameTextValue.replace(/^[A-Za-z]\s*/, "").trim();
     const ignoredMatchTypesForPlayerCalculations = ["Friendly", "Quick match", "Custom competition", "Nt friendly", "Nt"]
     if (ignoredMatchTypesForPlayerCalculations.includes(competitionName)) {
         console.info(`⏩ ${competitionName} processing, player minutes and injuries will be skipped`)
     }
-    const competitionYouthSeniorSpan = competitionSymbol.parentNode.nextElementSibling.querySelector("span.badge")
+    const competitionYouthSeniorSpan = discovery.getCompetitionBadge(competitionSymbol)
     const competitionYouthSenior = competitionYouthSeniorSpan.textContent.trim()
 
     const matchID = utils.lastPathComponent(window.location.href)
@@ -100,52 +105,36 @@ async function processLoadedMatchPage() {
     console.debug("Basic match data", matchData)
     console.info(`📅📥 Saved basic match data to storage`)
 
-    const teamMentalityContainer = document.querySelector("div.justify-content-between:has(div.tactics-label i.bi-lightning-charge-fill")
-    const styleOfPlayContainer = document.querySelector("div.justify-content-between:has(div.tactics-label i.bi-diagram-3-fill")
-    const markingContainer = document.querySelector("div.justify-content-between:has(div.tactics-label i.bi-shield-fill)")
-    const defenceFocusContainer = document.querySelector("div.justify-content-between:has(div.tactics-label i.bi-bullseye)")
-    const preferredSideContainer = document.querySelector("div.justify-content-between:has(div.tactics-label i.bi-arrow-left-right)")
-    if (
-        !teamMentalityContainer ||
-        !styleOfPlayContainer ||
-        !markingContainer ||
-        !defenceFocusContainer ||
-        !preferredSideContainer
-    ) {
+    const tacticsContainers = discovery.getTacticsContainers()
+    if (!tacticsContainers) {
         console.info(`📄 Match processing finished, page not loaded yet (can't find tactics)`);
         return
     } else {
         console.info(`📋 Processing tactics`)
-        const tacticsData = await processTactics([
-            teamMentalityContainer,
-            styleOfPlayContainer,
-            markingContainer,
-            defenceFocusContainer,
-            preferredSideContainer
-        ])
+        const tacticsData = await processTactics(tacticsContainers)
         console.debug("tacticsData", tacticsData)
         matchData["tactics"] = tacticsData
         await db.putMatch(matchData)
         console.info(`📋📥 Saved tactics to storage`)
     }
 
-    const startingLineupContainers = document.querySelectorAll('div.lineup-section div.starting-lineup')
+    const startingLineupContainers = discovery.getStartingLineupContainers()
     let startingSubstitutesContainers
     if (startingLineupContainers.length > 0) {
-        const startingSubstitutesContainerHome = uiUtils.nextMatching(startingLineupContainers[0], 'div.lineup-section div.substitutes')
-        const startingSubstitutesContainerAway = uiUtils.nextMatching(startingLineupContainers[1], 'div.lineup-section div.substitutes')
+        const startingSubstitutesContainerHome = discovery.getSubstitutesContainer(startingLineupContainers[0])
+        const startingSubstitutesContainerAway = discovery.getSubstitutesContainer(startingLineupContainers[1])
         startingSubstitutesContainers = [startingSubstitutesContainerHome, startingSubstitutesContainerAway]
     }
-    const displaysStartingLineups = startingLineupContainers.length > 0
+    const displaysStartingLineups = discovery.hasStartingLineups()
 
-    const finishingLineupContainers = document.querySelectorAll('div.lineup-section div.finishing-lineup')
+    const finishingLineupContainers = discovery.getFinishingLineupContainers()
     let finishingSubstitutesContainers
     if (finishingLineupContainers.length > 0) {
-        const finishingSubstitutesContainerHome = uiUtils.nextMatching(finishingLineupContainers[0], 'div.lineup-section div.substitutes')
-        const finishingSubstitutesContainerAway = uiUtils.nextMatching(finishingLineupContainers[1], 'div.lineup-section div.substitutes')
+        const finishingSubstitutesContainerHome = discovery.getSubstitutesContainer(finishingLineupContainers[0])
+        const finishingSubstitutesContainerAway = discovery.getSubstitutesContainer(finishingLineupContainers[1])
         finishingSubstitutesContainers = [finishingSubstitutesContainerHome, finishingSubstitutesContainerAway]
     }
-    const displaysFinishingLineups = finishingLineupContainers.length > 0
+    const displaysFinishingLineups = discovery.hasFinishingLineups()
 
     if (!displaysStartingLineups && !displaysFinishingLineups) {
         console.info(`📄 Match processing finished, page not loaded yet (can't find lineups)`)
@@ -180,7 +169,7 @@ async function processLoadedMatchPage() {
         matchData["finishingLineups"] = finishingLineups
 
         let willSaveMatchReport = false
-        const matchReportElement = document.querySelector('div.match-view-premium') || document.querySelector('div.match-view')
+        const matchReportElement = discovery.getMatchReportElement()
         if (matchReportElement && matchReportElement.hasChildNodes()) {
             matchData["report"] = matchReportElement.innerHTML
             willSaveMatchReport = true
@@ -219,7 +208,7 @@ async function processLoadedMatchPage() {
 }
 
 function readStatistics() {
-    const matchStatisticsTable = document.querySelector('fw-match-statistics table.match-stats-table')
+    const matchStatisticsTable = discovery.getStatisticsTable()
     if (matchStatisticsTable) {
         console.info(`📊 Processing statistics`)
         const rows = matchStatisticsTable.querySelectorAll("tr")
@@ -241,12 +230,12 @@ function readStatistics() {
 }
 
 function readStatsSectionHeader(row) {
-    const span = row.querySelector('td > span')
+    const span = row.querySelector(discovery.statisticsSectionHeaderSpanSelector)
     if (span) {
         return span.textContent.trim()
     }
 
-    const b = row.querySelector('td > b')
+    const b = row.querySelector(discovery.statisticsSectionHeaderBoldSelector)
     if (b) {
         return b.textContent.trim()
     }
@@ -329,13 +318,13 @@ async function processTactics(tacticsContainers) {
 
     try {
         for (const container of tacticsContainers) {
-            let label = container.querySelector("div.tactics-label > span")
+            let label = container.querySelector(discovery.tacticsLabelSelector)
             label = formatTacticsLabel(label.textContent)
 
-            let homeValue = container.querySelector("div.text-end")
+            let homeValue = container.querySelector(discovery.tacticsHomeValueSelector)
             homeValue = formatTacticsLabel(homeValue.textContent)
 
-            let awayValue = container.querySelector("div.text-start")
+            let awayValue = container.querySelector(discovery.tacticsAwayValueSelector)
             awayValue = formatTacticsLabel(awayValue.textContent)
 
             tacticsHome[label] = homeValue
@@ -361,10 +350,10 @@ async function processLineups(lineups, substitutes, isFinishingLineup = false) {
 
     const homeLineupContainer = lineupContainersArray[0]
     const homeSubstitutesContainer = substitutes[0]
-    const homeFirstEleven = homeLineupContainer.querySelectorAll('.d-flex.align-items-center.mb-2')
+    const homeFirstEleven = homeLineupContainer.querySelectorAll(discovery.lineupPlayerRowSelector)
     let homeSubstitutes
     if (homeSubstitutesContainer) {
-        homeSubstitutes = homeSubstitutesContainer.querySelectorAll('.d-flex.align-items-center.mb-2')
+        homeSubstitutes = homeSubstitutesContainer.querySelectorAll(discovery.lineupPlayerRowSelector)
     }
     const homePlayers = [...homeFirstEleven, ...(homeSubstitutes ?? [])]
     console.debug('homePlayers: ', homePlayers)
@@ -372,10 +361,10 @@ async function processLineups(lineups, substitutes, isFinishingLineup = false) {
 
     const awayLineupContainer = lineupContainersArray[1]
     const awaySubstitutesContainer = substitutes[1]
-    const awayFirstEleven = awayLineupContainer.querySelectorAll('.d-flex.align-items-center.mb-2')
+    const awayFirstEleven = awayLineupContainer.querySelectorAll(discovery.lineupPlayerRowSelector)
     let awaySubstitutes
     if (awaySubstitutesContainer) {
-        awaySubstitutes = awaySubstitutesContainer.querySelectorAll('.d-flex.align-items-center.mb-2')
+        awaySubstitutes = awaySubstitutesContainer.querySelectorAll(discovery.lineupPlayerRowSelector)
     }
     const awayPlayers = [...awayFirstEleven, ...(awaySubstitutes ?? [])]
     console.debug('awayPlayers: ', awayPlayers)
@@ -389,47 +378,47 @@ async function processIntoLineup(players, isFinishingLineup) {
     for (const player of players) {
         // console.info("processing player:", player)
         const position = player
-            .querySelector(".badge-position")
+            .querySelector(discovery.badgePositionSelector)
             .textContent
             .trim()
         const playerName = player
-            .querySelector("fw-player-hover div.hovercard a span")
+            .querySelector(discovery.hovercardPlayerNameSelector)
             .textContent
             .trim()
-        const playerID = utils.lastPathComponent(player.querySelector("fw-player-hover div.hovercard a").href)
+        const playerID = utils.lastPathComponent(player.querySelector(discovery.hovercardPlayerLinkSelector).href)
         const playerData = { id: playerID, name: playerName, position: position }
         // console.info(`Found in ${isFinishingLineup ? 'finishing' : 'starting'} lineup:`, playerData)
 
         if (isFinishingLineup) {
-            const statusStack = player.querySelector("div.player-status-stack")
+            const statusStack = player.querySelector(discovery.statusStackSelector)
             if (statusStack) {
                 // Goals
-                const goalCountElement = statusStack.querySelector("span.status-item > span.goal-count")
+                const goalCountElement = statusStack.querySelector(discovery.goalCountSelector)
                 if (goalCountElement) {
                     const goalCount = goalCountElement.textContent.trim()
                     playerData['goals'] = parseInt(goalCount)
                 }
 
                 // Cards
-                const yellowCardElement = statusStack.querySelector("span.status-item > img.img-fluid.status-icon[src='assets/images/yellow.png']")
+                const yellowCardElement = statusStack.querySelector(discovery.yellowCardSelector)
                 if (yellowCardElement) {
                     playerData['cards'] = "🟨" // add 🟥 later when it's supported
                 }
 
             }
             // Injuries
-            const lightInjury = player.querySelector('i.bi-capsule')
+            const lightInjury = player.querySelector(discovery.lightInjurySelector)
             if (lightInjury) {
                 playerData['injury'] = "light"
             }
-            const severeInjury = player.querySelector('img[src="assets/images/injury.png"]')
+            const severeInjury = player.querySelector(discovery.severeInjurySelector)
             if (severeInjury) {
                 playerData['injury'] = "severe"
             }
 
             // Minutes played
             let minutesPlayed = '90'
-            const playerHoverElement = player.querySelector('fw-player-hover')
+            const playerHoverElement = player.querySelector(discovery.playerHoverSelector)
             let minutesElement = playerHoverElement.nextElementSibling
             if (minutesElement && (minutesElement.tagName.toLowerCase() === "div" || minutesElement.tagName.toLowerCase() === "sup")) {
                 minutesPlayed = minutesElement.textContent.trim().replace(/\D/g, "")
@@ -502,7 +491,7 @@ async function saveInjuriesAndMinutesPlayedForLineups(lineups, date) {
 }
 
 function getFastForwardButton() {
-    const button = Array.from(document.querySelectorAll('.btn.btn-outline-success.disabled-state'))
+    const button = Array.from(document.querySelectorAll(discovery.fastForwardButtonSelector))
         .find(btn => btn.title.trim() === 'Fast Forward')
     return button
 }
@@ -510,13 +499,13 @@ function getFastForwardButton() {
 function addExternalAnalyzeButtonIfNeeded() {
     const fastForwardButton = getFastForwardButton()
     // console.info("EXTERNAL-ANALYZE fastForwardButton:", fastForwardButton)
-    
-    if (document.getElementById("EXTERNAL-ANALYZE-BUTTON") || fastForwardButton == undefined) return
+
+    if (document.getElementById(discovery.externalAnalyzeButtonID) || fastForwardButton == undefined) return
     // console.info("EXTERNAL-ANALYZE preconditions met")
 
     // Create the new button
     const newButton = document.createElement('button')
-    newButton.id = "EXTERNAL-ANALYZE-BUTTON"
+    newButton.id = discovery.externalAnalyzeButtonID
     newButton.title = "Analyze this match with Trevor"
     newButton.className = '.btn btn-outline-success'
     newButton.textContent = 'Trevor';
@@ -544,12 +533,12 @@ function addExternalAnalyzeButtonIfNeeded() {
 function addAnalyzeButtonIfNeeded() {
     const fastForwardButton = getFastForwardButton()
     
-    if (document.getElementById("ANALYZE-BUTTON") || fastForwardButton == undefined) return
+    if (document.getElementById(discovery.analyzeButtonID) || fastForwardButton == undefined) return
     // console.info("ANALYZE preconditions met")
 
     // Create the new button
     const newButton = document.createElement('button')
-    newButton.id = "ANALYZE-BUTTON"
+    newButton.id = discovery.analyzeButtonID
     newButton.title = "Analyze this match"
     newButton.className = '.btn btn-outline-success'
     newButton.textContent = 'Analyze';

@@ -229,3 +229,55 @@ Customise your transfer list detail colors. See [Transfers section](#transfers) 
 Use this to import/export your database - this is where all your data is stored together with all the settings from the settings page.
 
 The data in the database is all the data you gathered by visiting you players pages, match reports etc. You build this over time by browsing the game website. The extension works best if you visit all the match reports of your team that you can + the matches of your rivals that you want (switching the lineup from starting to finishing) and all the players that you have on your team + rival players you are interested in. This allows the extension to visualize the injuries, minutes played, suggest penalty takers etc. Once you do all that you don't want this data to be lost - this is why I added the option to export it from the extension. I recommend you do the following: once you visit all the match reports and player pages you want, got to the settings and export it somewhere safe - for example Dropbox or another cloud storage service. This way you are sure that if something goes wrong and you loose the data, you can always restore it from backup. To do that you can drag and drop your saved database into the drop zone on the options page. This is also useful for moving your data across browsers (Firefox and Chromium) or different machines.
+
+## Features per page
+Here is an overview of features per page:
+
+### /club (opponent)
+#### Squad
+- row highlighting
+- checkboxes and additional info for players
+#### Fixtures
+- match data indicators
+
+### /fixtures
+- match badges (Y/S letters for youth and senior matches)
+- match data indicators for played matches
+
+### /league
+- match data indicators in the Overview and Fixtures tabs
+- set league shortcut in the Overview tab
+
+### /lineup
+- special talents checkbox in the page header
+#### Formation
+- lineup symbols (personalities and special talents)
+- form indicators
+- arrogance treshold input
+#### Set Pieces
+- lineup symbols (personalities and special talents)
+- form indicators
+- recommended penalty takers, anchors, corner takers and long shooters
+- arrogance and composure treshold inputs
+#### Player Orders
+- lineup symbols (personalities and special talents)
+- form indicators
+- arrogance treshold input
+#### Triggers
+- actions toolbar positioning fix
+
+### /match
+- match data gathering for the analyzer
+- match analyzer button
+- trevor analyzer button
+
+### /player
+### Overview
+- injuries & minutes played info below the player status
+- computed skills additions (midfield dominance, offensive/defensive assistance)
+- training simulation button
+- buying guide for transfer listed players
+### Matches
+- additional Details tab in the Matches list
+- match badges (Y/S letters) in the Matches list
+- match data indicators in the Matches list

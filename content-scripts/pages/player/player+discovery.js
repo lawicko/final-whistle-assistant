@@ -6,15 +6,36 @@ import * as playerUtils from "./player+utils.js"
 import * as db from '../../database/db_access.js'
 import * as integrationUtils from "../../integrations/integrations_utls.js"
 
+// ---------------------------------------------------------------------------
+// Selectors
+// ---------------------------------------------------------------------------
+
+const clubLinkSelector = 'table span fw-club-hover a'
+const clubNameSpanSelector = 'span.club-name'
+const specialTalentsTableSelector = 'table.special-ability-table'
+const badgePositionSelector = '.badge-position'
+const playerNameHeaderSelector = 'fw-player-details div.player-detail-header-title span'
+export const checkboxInsertionPointSelector = 'div.player-detail-header div.player-detail-header-title'
+export const matchesTableHeaderRowSelector = 'table.player-detail-matches-table > thead > tr'
+export const matchesTableBodySelector = 'table.player-detail-matches-table > tbody'
+export const matchesTableRowsSelector = 'table.player-detail-matches-table > tbody > tr'
+export const playerSkillRowsSelector = 'table.player-skill-table > tbody > tr.pointer, table.player-skill-table > tbody > tr.over-train-marker'
+export const reportsContainerSelector = 'fw-player-detail-report'
+const reportCardSelector = 'div.card:has(div.card-header)'
+
+// ---------------------------------------------------------------------------
+// Page-state discovery
+// ---------------------------------------------------------------------------
+
 /**
  * Gets the club data of the player.
  * @returns {Object} data object { id: string, name: string}
  */
 function getPlayerClubData() {
-    const link = document.querySelector('table span fw-club-hover a')
+    const link = document.querySelector(clubLinkSelector)
     if (!link) return
     const clubID = utils.lastPathComponent(link.href)
-    const clubName = link.querySelector('span.club-name').textContent
+    const clubName = link.querySelector(clubNameSpanSelector).textContent
     const clubData = {
         id: clubID,
         name: clubName
@@ -100,7 +121,7 @@ export function getPersonalitiesData(personalitiesTable) {
  * @returns {Object} player special talents table node.
  */
 function getSpecialTalentsTable() {
-    const table = document.querySelector("table.special-ability-table");
+    const table = document.querySelector(specialTalentsTableSelector);
     return table
 }
 
@@ -256,7 +277,7 @@ export function isPendingSale() {
  * @returns {string} player position.
  */
 function getPlayerPosition() {
-    const badgeElement = document.querySelector(".badge-position")
+    const badgeElement = document.querySelector(badgePositionSelector)
     if (!badgeElement) return
     return badgeElement.textContent.trim()
 }
@@ -266,7 +287,7 @@ function getPlayerPosition() {
  * @returns {string} player name
  */
 function getPlayerName() {
-    const headerElement = document.querySelector("fw-player-details div.player-detail-header-title span")
+    const headerElement = document.querySelector(playerNameHeaderSelector)
     if (!headerElement) return
     let playerName = headerElement.textContent.trim()
     playerName = playerName.replace(/\s+/g, " ") // removes repeated spaces
@@ -467,6 +488,36 @@ export function parseSkillsTable(coreSkillsTable) {
 
 export function getCoreSkillsTable() {
     return document.querySelector("table.table:has(tr th span[ngbpopover='Core Skills'])")
+}
+
+export function getCheckboxInsertionPoint() {
+    return document.querySelector(checkboxInsertionPointSelector)
+}
+
+export function getMatchesTableHeaderRow() {
+    return document.querySelector(matchesTableHeaderRowSelector)
+}
+
+export function getMatchesTableBody() {
+    return document.querySelector(matchesTableBodySelector)
+}
+
+export function getMatchesTableRows() {
+    return document.querySelectorAll(matchesTableRowsSelector)
+}
+
+export function getPlayerSkillRows() {
+    return document.querySelectorAll(playerSkillRowsSelector)
+}
+
+export function getReportsContainer() {
+    return document.querySelector(reportsContainerSelector)
+}
+
+export function getReportElements() {
+    const reportsContainer = getReportsContainer()
+    if (!reportsContainer) return []
+    return reportsContainer.querySelectorAll(reportCardSelector)
 }
 
 function getActiveTab() {
