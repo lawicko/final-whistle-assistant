@@ -1,10 +1,13 @@
-import * as utils from "./utils.js"
-import * as uiUtils from "./ui_utils.js"
-import * as listUtils from "./list_utils.js"
-import * as db from "./db_access.js"
-import { specialTalentsSymbols, specialTalentsDescriptions } from "./special_talents_utils.js"
-import { getCheckboxesDataFromDB, insertCheckboxesForData } from "./shared/checkboxes.js"
-import * as discovery from "./pages/players/players+discovery.js"
+import * as utils from "../../utils.js"
+import * as uiUtils from "../../ui_utils.js"
+import * as listUtils from "../../list_utils.js"
+import * as db from "../../db_access.js"
+import { specialTalentsSymbols, specialTalentsDescriptions } from "../../special_talents_utils.js"
+import { getCheckboxesDataFromDB, insertCheckboxesForData } from "../../shared/checkboxes.js"
+import { createUpdateSkipper } from "../../shared/update_skip.js"
+import * as discovery from "./players+discovery.js"
+
+const skipPlayersUpdate = createUpdateSkipper()
 
 /**
  * Creates a <td> or <th> element with a hover-card.
@@ -320,6 +323,10 @@ function cleanUpNodeForPlayers(tableNode) {
 }
 
 export async function processPlayersPage() {
+    if (skipPlayersUpdate.shouldSkip()) {
+        console.info(`${utils.version} 🧍🧍🧍🧍 Skipping players page update (skipPlayersUpdate active)`)
+        return
+    }
 
     console.info(`${utils.version} 🧍🧍🧍🧍 Processing players page`)
     let tableNode = document.querySelector("table.table")
@@ -328,29 +335,31 @@ export async function processPlayersPage() {
         console.debug(`Found the following table: `, tableNode)
         console.debug(`tableNode.rows.length: ${tableNode.rows.length}`)
 
-        const checkboxesData = await getCheckboxesDataFromDB()
+        await skipPlayersUpdate.run(async () => {
+            const checkboxesData = await getCheckboxesDataFromDB()
 
-        cleanUpNodeForPlayers(tableNode)
+            cleanUpNodeForPlayers(tableNode)
 
-        const checkboxInsertionPointQuery = "fw-players div.card-header > div.row"
-        const checkboxInsertionPoint = document.querySelector(checkboxInsertionPointQuery)
-        if (checkboxInsertionPoint) {
-            insertCheckboxesForData(
-                { node: checkboxInsertionPoint, method: "default" },
-                { checkboxesDataFromStorage: checkboxesData },
-                (cData, animate) => { appendAdditionalInfo(cData, animate) }
-            )
-        } else {
-            console.warn("Could not find checkbox insertion point. Query:", checkboxInsertionPointQuery)
-        }
+            const checkboxInsertionPointQuery = "fw-players div.card-header > div.row"
+            const checkboxInsertionPoint = document.querySelector(checkboxInsertionPointQuery)
+            if (checkboxInsertionPoint) {
+                insertCheckboxesForData(
+                    { node: checkboxInsertionPoint, method: "default" },
+                    { checkboxesDataFromStorage: checkboxesData },
+                    (cData, animate) => { appendAdditionalInfo(cData, animate) }
+                )
+            } else {
+                console.warn("Could not find checkbox insertion point. Query:", checkboxInsertionPointQuery)
+            }
 
-        const footDisplay = getFootDisplay(tableNode)
-        if (footDisplay) {
-            await updateFootInfo()
-        }
+            const footDisplay = getFootDisplay(tableNode)
+            if (footDisplay) {
+                await updateFootInfo()
+            }
 
-        await createHeaders()
-        await appendAdditionalInfo(checkboxesData)
+            await createHeaders()
+            await appendAdditionalInfo(checkboxesData)
+        })
     }
 }
 

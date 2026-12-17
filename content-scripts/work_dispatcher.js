@@ -5,7 +5,7 @@ import { processAcademyButtons } from './pages/academy/academy_buttons.js'
 import { processAcademyPage } from "./pages/academy/academy.js"
 import { processFixturesPage } from './pages/fixtures/fixtures.js'
 import { processMatch } from './match.js'
-import { processPlayersPage } from './players.js'
+import { processPlayersPage } from './pages/players/players.js'
 import { processLineupPage } from './pages/lineup/lineup.js'
 import { processPlayerPage } from './pages/player/player.js'
 import { addTableRowsHighlighting } from './row_highlight.js'
@@ -18,6 +18,32 @@ import { setNavBarItems } from './shared/shortcuts.js'
 
 // Options for the observer (which mutations to observe)
 const observationConfig = { attributes: false, childList: true, subtree: true, characterData: false }
+
+// Elements whose insertion/removal should not trigger page processing (tooltips, hovercards, loading indicators)
+const skipSelectors = [
+    "ngb-popover-window",
+    "div.hovercard-detail",
+    "div.ngx-spinner",
+    "div.ngx-bar",
+    "div.popover-body"
+]
+
+/**
+ * Checks whether a node is one of the skip elements (or contains one), so the
+ * processing can be skipped for mutations caused by them.
+ *
+ * Note that matches() only tests the node itself, so a wrapper containing a
+ * skip element deeper in its subtree needs the querySelector() check as well.
+ *
+ * @param {Node} node - The added or removed node to check
+ * @returns {boolean} True if the node matches (or contains) a skip element
+ */
+function isSkippableNode(node) {
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+        return false
+    }
+    return skipSelectors.some(selector => node.matches(selector) || node.querySelector(selector) !== null)
+}
 
 /**
  * Wraps a MutationObserver callback so it:
@@ -38,20 +64,19 @@ function createObserverCallback(targetNode, config, fn) {
 
         let skipFunctionCall = false
         outer: for (const mutationRecord of mutationList) {
-            const addedOrRemoved = [...mutationRecord.addedNodes, ...mutationRecord.removedNodes]
-            if (addedOrRemoved.length < 1 || addedOrRemoved.length > 1) continue
             // console.info("mutationRecord.addedNodes:", mutationRecord.addedNodes)
             // console.info("mutationRecord.removedNodes:", mutationRecord.removedNodes)
-            for (const node of addedOrRemoved) {
-                if (
-                    node.nodeType === Node.ELEMENT_NODE &&
-                    (
-                        node.matches("ngb-popover-window.popover[role=tooltip]") ||
-                        node.matches("div.hovercard-detail.hovercard-active") ||
-                        node.matches("div.ngx-spinner.ng-star-inserted") ||
-                        node.matches("div.ngx-bar.ng-star-inserted")
-                    )
-                ) {
+            // Mutations happening INSIDE a skip element (e.g. Angular rendering
+            // content into a popover window after its insertion) are caused by
+            // that element, so check the target node as well.
+            const target = mutationRecord.target
+            if (target.nodeType === Node.ELEMENT_NODE && skipSelectors.some(selector => target.closest(selector) !== null)) {
+                // console.info("skipping because of target:", target)
+                skipFunctionCall = true
+                break outer
+            }
+            for (const node of [...mutationRecord.addedNodes, ...mutationRecord.removedNodes]) {
+                if (isSkippableNode(node)) {
                     // console.info("skipping because of:", node)
                     skipFunctionCall = true
                     break outer
@@ -59,14 +84,18 @@ function createObserverCallback(targetNode, config, fn) {
             }
         }
 
-        if (skipFunctionCall) {
-            observer.observe(targetNode, config)
-        } else {
-            try {
+        try {
+            if (skipFunctionCall) {
+                observer.observe(targetNode, config)
+            } else {
                 await fn(mutationList, observer)
-            } catch (e) {
-                console.error("Observer callback error:", e)
             }
+        } catch (e) {
+            console.error("Observer callback error:", e)
+        } finally {
+            // Re-attach even if no debounced processor ran (e.g. no URL matched),
+            // otherwise the observer would stay disconnected permanently.
+            observer.observe(targetNode, config)
         }
     };
 }

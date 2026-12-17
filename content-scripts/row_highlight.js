@@ -6,6 +6,9 @@ import * as db from "./db_access.js"
 function getPlayerIDFromRow(tr) {
     // Select the first <a> inside a <td> whose href contains "/player/"
     const playerLink = tr.querySelector('td a[href*="/player/"]');
+    if (!playerLink) {
+        return null
+    }
     // Match the number after /player/
     const match = playerLink.href.match(/\/player\/(\d+)/);
     const playerID = match ? match[1] : null;
