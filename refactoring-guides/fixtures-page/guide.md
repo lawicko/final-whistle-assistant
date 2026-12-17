@@ -1,0 +1,6 @@
+# Calendar / fixtures page refactoring and cleanup
+I would like to clean up and refactor scripts responsible for processing the fixtures page. Currently the script lives in `content-scripts/calendar.js`.
+- I would like to move it to `content-scripts/pages/fixtures/fixtures.js` to better reflect the final project structure I have planned.
+- Currently the page reloads every time the DOM element change, but this is too frequent. A potential solution I had in mind is to create an update flag that the script can set and unsest internally that would allow it to skip updates on each DOM change. I have already implemented this for other pages. To give you an example please look into `lineup+setPieces.js` and `skipSetPiecesTabUpdate` flag I implemented there to understand my solution. Please review that solution and see if improvements are possible.
+- If you see there are possible improvements to my solution, please report and I will decide if I want the updated solution to be part of the refactoring.
+- Otherwise please implement the solution for the new `fixtures.js` so that it skipps unnecessary updates. It's important to me that the animated changes are applied similarly to what you can see in `linep+setPieces.js`, I believe this is thanks to using `document.startViewTransition`.
