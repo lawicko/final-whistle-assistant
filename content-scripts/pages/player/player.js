@@ -11,8 +11,16 @@ import { applyAdditionalInfo, prepareNodeAndAppendComputedSkills } from "./playe
 import { addTrainingSimulationButtonIfNeeded, showBuyingGuide } from "./player+management.js"
 import { migrateSkillsToSnapshots, addSkillSnapshot } from "../../shared/snapshots.js"
 import { getCheckboxesDataFromDB, insertCheckboxesForData } from "../../shared/checkboxes.js"
+import { createUpdateSkipper } from "../../shared/update_skip.js"
+
+const skipPlayerUpdate = createUpdateSkipper()
 
 export async function processPlayerPage() {
+    if (skipPlayerUpdate.shouldSkip()) {
+        console.info(`⏳ ${utils.version} Skipping player page update (skipPlayerUpdate active)`)
+        return
+    }
+
     console.info(`⏳ ${utils.version} Processing player page for ${utils.lastPathComponent(window.location.pathname)}...`)
 
     const siteLoaded = discovery.checkSiteLoaded()
@@ -23,6 +31,12 @@ export async function processPlayerPage() {
         return
     }
 
+    await skipPlayerUpdate.run(async () => {
+        await processLoadedPlayerPage()
+    })
+}
+
+async function processLoadedPlayerPage() {
     let playerDataFromPage = discovery.getPlayerData()
     console.debug("playerDataFromPage", playerDataFromPage)
 

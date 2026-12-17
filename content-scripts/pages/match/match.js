@@ -4,8 +4,15 @@ import * as db from '../../database/db_access.js'
 import { analyseMatch } from './match_analyser.js';
 import { showMissingSkillsPopup } from './match_analyzer/missing_skills_popup.js'
 import * as integrationUtils from '../../integrations/integrations_utls.js'
+import { createUpdateSkipper } from '../../shared/update_skip.js'
+
+const skipMatchUpdate = createUpdateSkipper()
 
 export async function processMatch() {
+    if (skipMatchUpdate.shouldSkip()) {
+        console.info(`⏳ ${utils.version} Skipping match page update (skipMatchUpdate active)`)
+        return
+    }
     console.info(`⏳ ${utils.version} Processing match ${utils.lastPathComponent(window.location.pathname)}`)
     const dateElement = document.querySelector('div.col-md-2:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2)')
     const homeTeamElement = document.querySelector('div.col-lg-6:nth-child(1) > div:nth-child(1) > div:nth-child(1) > h5:nth-child(1) > a:nth-child(2)')
@@ -19,6 +26,12 @@ export async function processMatch() {
         return
     }
 
+    await skipMatchUpdate.run(async () => {
+        await processLoadedMatchPage()
+    })
+}
+
+async function processLoadedMatchPage() {
     const competitionSymbol = document.querySelector('div[touranchor="match.header"] div.card-body small > i.bi-trophy')
     const competitionNameTextValue = competitionSymbol.parentNode.nextElementSibling.textContent
     const competitionName = competitionNameTextValue.replace(/^[A-Za-z]\s*/, "").trim();

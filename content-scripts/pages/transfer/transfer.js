@@ -83,10 +83,14 @@ export async function processTransferPage() {
         }
     }
 
-    const footerElement = document.querySelector("fw-transfer-market > div.row:has(div > span.result-total)")
+    const footerElement = document.querySelector("fw-transfer-market > div:has(div > div[aria-label='View mode'])")
     if (footerElement) {
         const resultsElement = footerElement.parentNode.querySelector("div:has(table.table)")
-        footerElement.parentNode.insertBefore(footerElement, resultsElement)
+        // Moving the footer is a childList mutation, so only do it when the
+        // footer is not already in the intended position.
+        if (resultsElement && footerElement.nextElementSibling !== resultsElement) {
+            footerElement.parentNode.insertBefore(footerElement, resultsElement)
+        }
     }
 }
 

@@ -178,7 +178,6 @@ function removeTooltipFor(node) {
 }
 
 export function prepareNodeAndAppendComputedSkills(tableNode) {
-    cleanUpNodeForPlayer(tableNode)
     appendComputedSkills(tableNode)
 }
 
@@ -322,7 +321,6 @@ function appendComputedSkills(tableNode) {
         midfieldDominanceDenominationNormalizedPotential,
         midfieldDominanceContributionPotential
     )
-    tbodyNode.appendChild(trMD)
 
     // Assistance calculations
     let personalities = {}
@@ -342,7 +340,6 @@ function appendComputedSkills(tableNode) {
         resultPotential.offensiveAssistanceDenominationNormalized,
         resultPotential.offensiveAssistance
     )
-    tbodyNode.appendChild(trOA)
 
     // Defensive Assistance
     let trDA = createComputedPropertyRow(
@@ -352,7 +349,18 @@ function appendComputedSkills(tableNode) {
         resultPotential.defensiveAssistanceDenominationNormalized,
         resultPotential.defensiveAssistance
     )
-    tbodyNode.appendChild(trDA)
+
+    // Replace the computed rows only when their content changed: tearing the
+    // rows down and rebuilding them on every pass produced DOM mutations that
+    // re-triggered the page processing.
+    const newRows = [trMD, trOA, trDA]
+    const existingRows = tbodyNode.querySelectorAll(`tr.${utils.pluginNodeClass}`)
+    const existingRowsHTML = Array.from(existingRows, row => row.outerHTML).join("\n")
+    const newRowsHTML = newRows.map(row => row.outerHTML).join("\n")
+    if (existingRowsHTML !== newRowsHTML) {
+        existingRows.forEach(row => row.remove())
+        newRows.forEach(row => tbodyNode.appendChild(row))
+    }
 
     // Tool-tips
     let updatedCells = tbodyNode.querySelectorAll("tr td")
@@ -505,9 +513,4 @@ function addTooltipsToCell(targetCell, tooltipText, valueTooltipText, potentialT
     // Add tooltip with the formula to the potential cell
     const potentialCell = valueCell.nextElementSibling
     potentialCell.title = potentialTooltipText
-}
-
-function cleanUpNodeForPlayer(tableNode) {
-    console.debug(`removing the old cells...`)
-    tableNode.querySelectorAll(`tr.${utils.pluginNodeClass}`).forEach(el => el.remove())
 }

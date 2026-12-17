@@ -36,9 +36,6 @@ export async function processPlayedMatches(playedMatchesContainers, config) {
             const matchLinkContainer = tr.querySelector(config.matchLinkContainerQuery)
 
             const existingIndicator = matchLinkContainer.querySelector("span.final-whistle-assistant-played-match-indicator")
-            if (existingIndicator) {
-                existingIndicator.remove()
-            }
 
             const matchLinkElement = matchLinkContainer.querySelector(config.matchLinkElementQuery)
             const matchID = utils.lastPathComponent(matchLinkElement.href)
@@ -47,7 +44,16 @@ export async function processPlayedMatches(playedMatchesContainers, config) {
             const progress = calculateDataGatheringProgressForMatch(matchDataFromStorage)
             const dotSpan = createProgressDot(progress)
 
-            matchLinkContainer.appendChild(dotSpan)
+            if (existingIndicator) {
+                // Update the existing dot in place: both changes are attributes,
+                // which the childList observer does not watch, so this cannot
+                // re-trigger the page processing the way removing and
+                // re-appending the dot on every pass did.
+                existingIndicator.style.background = dotSpan.style.background
+                existingIndicator.title = dotSpan.title
+            } else {
+                matchLinkContainer.appendChild(dotSpan)
+            }
         }
         const commentFinished = config.commentFinished || "🔴🟠🟡🟢 Data indicators for matches added"
         console.info(commentFinished)

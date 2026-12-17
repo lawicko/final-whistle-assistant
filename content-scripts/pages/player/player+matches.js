@@ -254,11 +254,6 @@ async function updateRecentStatistics(playedMatchesContainers, config) {
 
     try {
         for (const tr of playedMatchesContainers) {
-            const existingDetailsTD = tr.querySelector(`td.${detailsTDClass}`)
-            if (existingDetailsTD) {
-                existingDetailsTD.remove()
-            }
-
             const matchLinkContainer = tr.querySelector(config.matchLinkContainerQuery)
             const matchLinkElement = matchLinkContainer.querySelector(config.matchLinkElementQuery)
             const matchID = utils.lastPathComponent(matchLinkElement.href)
@@ -341,7 +336,17 @@ async function updateRecentStatistics(playedMatchesContainers, config) {
             }
             detailsTD.insertAdjacentText("beforeend", text)
 
-            tr.appendChild(detailsTD)
+            // Replace the existing cell only when its content changed:
+            // rebuilding it unconditionally on every pass produced DOM
+            // mutations that re-triggered the page processing.
+            const existingDetailsTD = tr.querySelector(`td.${detailsTDClass}`)
+            if (existingDetailsTD) {
+                if (existingDetailsTD.innerHTML !== detailsTD.innerHTML) {
+                    existingDetailsTD.replaceWith(detailsTD)
+                }
+            } else {
+                tr.appendChild(detailsTD)
+            }
         }
     } catch (e) {
         console.error(e.message)
