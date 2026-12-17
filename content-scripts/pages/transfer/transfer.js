@@ -2,19 +2,12 @@ import * as utils from '../../core/utils.js'
 import * as uiUtils from '../../core/ui_utils.js'
 import * as listUtils from '../../shared/list_utils.js'
 import * as db from '../../database/db_access.js'
+import * as discovery from "./transfer+discovery.js"
 
 export async function processTransferPage() {
     console.info(`${utils.version} 💸 Processing transfer page`)
-    let rows = document.querySelectorAll("table.transfer-market-table > tbody> tr") // main /transfer
-    const fromBidsTab = document.querySelectorAll("fw-transfer-bids table.table > tbody > tr:has(fw-player-hover)")
-    if (fromBidsTab.length > 0) {
-        rows = [...rows, ...fromBidsTab]
-    }
-    const fromWatchlist = document.querySelectorAll("fw-transfer-watchlist table.transfer-watchlist-table > tbody > tr:has(fw-player-hover)")
-    if (fromWatchlist.length > 0) {
-        rows = [...rows, ...fromWatchlist]
-    }
-    for (const row of [...rows]) {
+    const rows = discovery.getPlayerRows()
+    for (const row of rows) {
         const playerID = listUtils.id(row)
         if (!playerID) continue
         const playerName = row
@@ -34,7 +27,7 @@ export async function processTransferPage() {
         const insertionPoint = row.querySelector("td:has(fw-player-hover)")
 
         const hiddenSkills = loadedPlayerData["hiddenSkills"]
-        if (window.location.href.endsWith('#Bids') && hiddenSkills) {
+        if (discovery.isShowingBidsTab() && hiddenSkills) {
             // Custom binoculars
             const customBinocularsClass = `${utils.pluginNodeClass}CustomBinoculars`
             const existingBinoculars = insertionPoint.querySelector(`span.scouted`)
@@ -83,7 +76,7 @@ export async function processTransferPage() {
         }
     }
 
-    const footerElement = document.querySelector("fw-transfer-market > div:has(div > div[aria-label='View mode'])")
+    const footerElement = discovery.getTransferMarketFooter()
     if (footerElement) {
         const resultsElement = footerElement.parentNode.querySelector("div:has(table.table)")
         // Moving the footer is a childList mutation, so only do it when the

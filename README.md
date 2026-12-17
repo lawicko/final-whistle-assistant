@@ -296,3 +296,20 @@ Here is an overview of features per page:
 - better readable player tags
 - simple row highlighting in the Reports tab
 - estimated potential (EP) and advanced development (AD) info
+
+### /transfer
+#### Market
+- personalities relevant for the player's position
+- estimated potential (EP) for players below 21 years of age
+- advanced development start year for players below 25 years of age
+- simple row highlight with a click
+- view mode footer moved above the results
+### Bids
+- personalities relevant for the player's position
+- estimated potential (EP) for players below 21 years of age
+- advanced development start year for players below 25 years of age
+- custom binoculars for scouted players
+### Watchlist
+- personalities relevant for the player's position
+- estimated potential (EP) for players below 21 years of age
+- advanced development start year for players below 25 years of age
