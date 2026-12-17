@@ -4,6 +4,7 @@ import { processTags } from './shared/tags.js'
 import { processAcademyButtons } from './pages/academy/academy_buttons.js'
 import { processAcademyPage } from "./pages/academy/academy.js"
 import { processFixturesPage } from './pages/fixtures/fixtures.js'
+import { ownClubFixturesTableQuery } from './pages/fixtures/fixtures+discovery.js'
 import { processMatch } from './pages/match/match.js'
 import { processPlayersPage } from './pages/players/players.js'
 import { processLineupPage } from './pages/lineup/lineup.js'
@@ -209,7 +210,7 @@ const debouncedProcessAcademyPage = makeDebouncedWithReconnect(
 const debouncedProcessFixturesPage = makeDebouncedWithReconnect(
     async () => {
         if (await dbUtils.isFeatureEnabled(dbUtils.FeatureFlagsKeys.MatchBadgeEnhancement)) {
-            await processFixturesPage(uiUtils.ownClubFixturesTableQuery);
+            await processFixturesPage(ownClubFixturesTableQuery);
         }
         await setNavBarItems()
     }, utils.DEBOUNCE_WAIT_MS, uiUtils.alwaysPresentNode, observationConfig, universalObserver

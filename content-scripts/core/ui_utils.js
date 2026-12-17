@@ -25,7 +25,6 @@ export const playerTrainingTableQuery = "table.player-detail-training-table"
 export const playerClubMetaTableQuery = "table.player-club-meta-table"
 export const playerMinutesSinceInjuryRowClass = utils.pluginNodeClass + "InjuryInfo"
 
-export const ownClubFixturesTableQuery = "table.fixture-table"
 export const specialTalentSymbol = "⚡︎" // used for checkboxes
 export const specialTalentSymbolClass = "bi bi-lightning special-ability"
 
