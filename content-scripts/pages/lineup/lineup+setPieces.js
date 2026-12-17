@@ -35,7 +35,7 @@ export async function processSetPiecesTab(animate = false) {
     //     }
     // })
     common.updateFormIndicators()
-    const formationListToolbar = document.querySelector(`.formation-list-toolbar`)
+    const formationListToolbar = discovery.getFormationListToolbar()
     if (formationListToolbar && !formationListToolbar.querySelector(`#${discovery.arroganceTresholdImputID}`)) {
         await common.insertArroganceTresholdInput(formationListToolbar, () => {
             skipSetPiecesTabUpdate.run(async () => {
@@ -87,8 +87,8 @@ export async function processSetPiecesTab(animate = false) {
 
 async function generateProposed(checkboxes, animate=false) {
     const rows = discovery.getAllPlayerSelects()
-    const pLinks = discovery.getPlayerLinks('div.squad-mobile-card-list')
-    const hrefs = discovery.getHrefList('div.squad-mobile-card-list')
+    const pLinks = discovery.getPlayerLinks(discovery.squadMobileCardListSelector)
+    const hrefs = discovery.getHrefList(discovery.squadMobileCardListSelector)
     const playerIDs = hrefs.map(utils.lastPathComponent)
     const profiles = await db.bulkGetPlayers(playerIDs)
 
@@ -159,7 +159,7 @@ async function generateProposed(checkboxes, animate=false) {
 
         // Apply special talents if needed
         if (profile['specialTalents']) {
-            let valueNodes = row.querySelectorAll("fw-player-skill > span > span:first-child")
+            let valueNodes = row.querySelectorAll(discovery.skillValueNodesSelector)
             const specialTalents = profile["specialTalents"]
             if (specialTalents) {
                 listUtils.updateSkillNodesWithSpecialTalents(specialTalents, valueNodes, applySpecialTalents, animate)
@@ -181,10 +181,10 @@ async function generateProposed(checkboxes, animate=false) {
         const skills = discovery.getSkills(row)
         if (discovery.isOutfielder(row)) {
             const reasonableSkills = discovery.isReasonableSkill(row, tresholds)
-            const SC = skills[0].querySelector('span[class*="denom"]').textContent.trim();
-            const BC = skills[2].querySelector('span[class*="denom"]').textContent.trim();
-            const PA = skills[3].querySelector('span[class*="denom"]').textContent.trim();
-            const AE = skills[4].querySelector('span[class*="denom"]').textContent.trim();
+            const SC = skills[0].querySelector(discovery.skillDenomSpanSelector).textContent.trim();
+            const BC = skills[2].querySelector(discovery.skillDenomSpanSelector).textContent.trim();
+            const PA = skills[3].querySelector(discovery.skillDenomSpanSelector).textContent.trim();
+            const AE = skills[4].querySelector(discovery.skillDenomSpanSelector).textContent.trim();
             const penaltyKick = Math.floor(Math.max(1.2 * SC, 0.8 * PA))
             const longShot = Math.floor((+SC + Math.min(2 * +SC, +PA)) / 2)
             const composure_treshold = tresholds.composure ?? 50
@@ -391,7 +391,7 @@ async function proposePenaltyTakers(takers) {
         allPenaltyTakersContainer.append(additionalPenaltyTakersContainer)
     }
 
-    const penaltyTakersBodyNode = penaltyTakersContainer.querySelector("div.card-body")
+    const penaltyTakersBodyNode = penaltyTakersContainer.querySelector(discovery.cardBodySelector)
     penaltyTakersContainer.insertBefore(allPenaltyTakersContainer, penaltyTakersBodyNode)
 }
 
@@ -771,7 +771,7 @@ async function createComposureTresholdInput() {
     input.setAttribute("min", "0")
     input.setAttribute("max", "99")
     input.setAttribute("step", "1")
-    input.id = "composure-treshold"
+    input.id = discovery.composureTresholdInputID
     input.classList.add("form-check-input")
     input.placeholder = "Composure treshold"
 
@@ -812,7 +812,7 @@ async function createComposureTresholdInput() {
     labelSpan.textContent = ui.infoSymbol
     labelSpan.title = `Composure treshold - if the player has composure personality trait and his penalty kick skill is above this treshold, ${ui.personalitiesSymbols["composure"]} symbol will appear next to his name. If the penalty kick skill of the player is above this treshold he will be taken into account when recommending penalty takers.`
     label.appendChild(labelSpan)
-    label.htmlFor = "composure-treshold"
+    label.htmlFor = discovery.composureTresholdInputID
     return label
 }
 

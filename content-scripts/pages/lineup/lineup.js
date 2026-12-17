@@ -11,8 +11,7 @@ export async function processLineupPage() {
 
     let checkboxesData = await checkboxesModule.getCheckboxesDataFromDB()
     checkboxesData = { "specialTalents": checkboxesData.specialTalents }
-    const checkboxInsertionPointQuery = "h5.card-header"
-    const checkboxInsertionPoint = document.querySelector(checkboxInsertionPointQuery)
+    const checkboxInsertionPoint = discovery.getCheckboxInsertionPoint()
     if (checkboxInsertionPoint) {
         checkboxesModule.insertCheckboxesForData(
             { node: checkboxInsertionPoint, method: "append" },

@@ -22,7 +22,7 @@ export function fixHeader(config) {
     }
     console.info("👨‍🔧 Fixing header")
 
-    let columnNames = [...header.querySelectorAll("div.header-skill")].map(div => div.textContent.trim())
+    let columnNames = [...header.querySelectorAll(discovery.headerSkillSelector)].map(div => div.textContent.trim())
     columnNames.unshift(...config.columnLabels)
     columnNames.reverse()
     // console.info("columnNames:", columnNames)
@@ -30,11 +30,11 @@ export function fixHeader(config) {
     const columnSizes = config.columnSizes
 
     // Remove the unnecessary lead element
-    const leadSpacingElement = header.querySelector("div.formation-skill-header__lead")
+    const leadSpacingElement = header.querySelector(discovery.headerLeadSpacingSelector)
     if (leadSpacingElement) {
         leadSpacingElement.remove()
     }
-    const innerHeaderContainer = header.querySelector("div.formation-skill-header__skills")
+    const innerHeaderContainer = header.querySelector(discovery.headerSkillsContainerSelector)
     for (const columnName of config.columnLabels.reverse()) {
         const headerCell = document.createElement("div")
         headerCell.classList.add("header-skill")
@@ -57,7 +57,7 @@ export function fixHeader(config) {
 }
 
 export function updateFormIndicators() {
-    const playerRows = document.querySelectorAll(`fw-player-card`)
+    const playerRows = discovery.getAllPlayerCards()
     for (const row of playerRows) {
         // const nameSpan = row.querySelector(`div.p-name a > span:nth-of-type(2)`)
         // console.info("Player name: ", nameSpan.textContent)
@@ -80,7 +80,7 @@ export function updateFormIndicators() {
             } else {
                 // console.info("Did not find newFormIndicatorClass")
                 const container = createContainerForFormDescription(skillDescription, 40)
-                const nameElement = row.querySelector("div.p-name")
+                const nameElement = discovery.getPlayerNameElement(row)
                 nameElement.parentElement.insertBefore(container, nameElement)
             }
         }
@@ -143,7 +143,7 @@ export async function insertArroganceTresholdInput(parent, callback) {
     })
 
     // Inject into the page
-    const detailsMenuElement = parent.querySelector(`div.formation-list-toolbar__end`)
+    const detailsMenuElement = discovery.getFormationListToolbarEnd(parent)
     parent.insertBefore(input, detailsMenuElement)
     const infoSpan = document.createElement("span")
     infoSpan.textContent = `  ${ui.infoSymbol} `

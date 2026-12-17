@@ -36,7 +36,7 @@ export async function processPlayerOrdersTab(animate = false) {
     // })
     common.updateFormIndicators()
 
-    const formationListToolbar = document.querySelector(`.formation-list-toolbar`)
+    const formationListToolbar = discovery.getFormationListToolbar()
     if (formationListToolbar && !formationListToolbar.querySelector(`#${discovery.arroganceTresholdImputID}`)) {
         await common.insertArroganceTresholdInput(formationListToolbar, () => {
             skipPlayerOrdersTabUpdate.run(async () => {
@@ -54,7 +54,7 @@ async function updatePage(animate) {
     // Check if special talents will be applied
     const applySpecialTalents = checkboxes["specialTalents"] || false
     const rows = discovery.getAllPlayerOrdersRows()
-    const hrefs = discovery.getHrefList('div.squad-mobile-card-list')
+    const hrefs = discovery.getHrefList(discovery.squadMobileCardListSelector)
     const playerIDs = hrefs.map(utils.lastPathComponent)
     const profiles = await db.bulkGetPlayers(playerIDs)
     const tresholds = await db.getTresholds()
@@ -63,7 +63,7 @@ async function updatePage(animate) {
         const profile = profiles[i]
         // Apply special talents if needed
         if (profile['specialTalents']) {
-            let valueNodes = row.querySelectorAll("fw-player-skill > span > span:first-child")
+            let valueNodes = row.querySelectorAll(discovery.skillValueNodesSelector)
             const specialTalents = profile["specialTalents"]
             if (specialTalents) {
                 listUtils.updateSkillNodesWithSpecialTalents(specialTalents, valueNodes, applySpecialTalents, animate)
@@ -71,7 +71,7 @@ async function updatePage(animate) {
         }
 
         // Apply personality traits indicators
-        var personalityDestinationContainer = row.querySelector("div.p-name")
+        var personalityDestinationContainer = discovery.getPlayerNameElement(row)
         var personalities = profile['personalities']
         if (!personalities) {
             console.debug(`No personalities in player profile for ${personalityDestinationContainer.textContent}, skipping...`)

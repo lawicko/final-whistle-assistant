@@ -1,7 +1,64 @@
 import * as ui from '../../core/ui_utils.js'
 import * as utils from '../../core/utils.js'
 
+// ---------------------------------------------------------------------------
+// Selectors
+// ---------------------------------------------------------------------------
+
+// Active tab link in the page navigation
+const activeTabLinkSelector = `${ui.navTabsQuery} > li.nav-item a.nav-link.active`
+
+// Card header of the page, used as the insertion point for the control checkboxes
+const checkboxInsertionPointSelector = "h5.card-header"
+
+// Toolbar above the player card list, hosts the arrogance treshold input
+const formationListToolbarSelector = ".formation-list-toolbar"
+const formationListToolbarEndSelector = "div.formation-list-toolbar__end"
+
+// The list with all the player cards
+export const squadMobileCardListSelector = "div.squad-mobile-card-list"
+
+// Player card and its name element
+const playerCardSelector = "fw-player-card"
+const playerNameSelector = "div.p-name"
+
+// Skill value spans and skill description spans inside a player card
+export const skillValueNodesSelector = "fw-player-skill > span > span:first-child"
+export const skillDenomSpanSelector = 'span[class*="denom"]'
+
+// Link to the player page inside the hovercard of a player card
+const hovercardPlayerLinkSelector = "fw-player-card fw-player-hover div.hovercard a"
+
+// Lineup zone and substitute markers on a player card
+const attackZoneSelector = ".attack-zone"
+const middleZoneSelector = ".middle-zone"
+const defenceZoneSelector = ".defence-zone"
+const substituteSelector = ".substitute"
+
+// Triggers tab: toolbar with the conditional actions and the section divider
+// it should be moved before
+const actionsToolbarSelector = "div:has(> div.conditional-toolbar-actions)"
+const sectionDividerSelector = "hr.co-section-divider"
+
+// Set pieces tab: card body of a section and the role rows inside it
+export const cardBodySelector = "div.card-body"
+const setPiecesRoleRowSelector = "div.set-pieces-role-row"
+const setPiecesRoleRowTitleSelector = "p"
+
+// Section headers used to locate the Player Selection and Penalty Takers containers
+const sectionHeaderSelector = "h2"
+
+// Cells of the formation skill header (see fixHeader in lineup+common.js)
+export const headerSkillSelector = "div.header-skill"
+export const headerSkillsContainerSelector = "div.formation-skill-header__skills"
+export const headerLeadSpacingSelector = "div.formation-skill-header__lead"
+
+// ---------------------------------------------------------------------------
+// Element IDs and classes
+// ---------------------------------------------------------------------------
+
 export const arroganceTresholdImputID = "arrogance-treshold"
+export const composureTresholdInputID = "composure-treshold"
 export const proposedAnchorsListID = "proposed-anchors"
 export const proposedCrossTakersListID = "proposed-cross-takers"
 export const proposedLongShootersListID = "proposed-long-shooters"
@@ -23,7 +80,7 @@ export const formIndicatorclass = "form-indicator-top"
 
 ////////////////////// Navigation ///////////////////////////////
 export function hasActiveFormation() {
-    const link = document.querySelector(`${ui.navTabsQuery} > li.nav-item a.nav-link.active`);
+    const link = document.querySelector(activeTabLinkSelector);
     if (!link) {
         console.debug(`hasActiveFormation: No link element`)
     }
@@ -32,7 +89,7 @@ export function hasActiveFormation() {
 }
 
 export function hasActiveSetPieces() {
-    const link = document.querySelector(`${ui.navTabsQuery} > li.nav-item a.nav-link.active`);
+    const link = document.querySelector(activeTabLinkSelector);
     if (!link) {
         console.debug(`hasActiveSetPieces: No link element`)
     }
@@ -41,7 +98,7 @@ export function hasActiveSetPieces() {
 }
 
 export function hasActivePlayerOrders() {
-    const link = document.querySelector(`${ui.navTabsQuery} > li.nav-item a.nav-link.active`);
+    const link = document.querySelector(activeTabLinkSelector);
     if (!link) {
         console.debug(`hasActivePlayerOrders: No link element`)
     }
@@ -50,7 +107,7 @@ export function hasActivePlayerOrders() {
 }
 
 export function hasActiveTriggers() {
-    const link = document.querySelector(`${ui.navTabsQuery} > li.nav-item a.nav-link.active`);
+    const link = document.querySelector(activeTabLinkSelector);
     if (!link) {
         console.debug(`hasActiveTriggers: No link element`)
     }
@@ -71,9 +128,9 @@ export function isOutfielder(playerRow) {
 export function isReasonableSkill(playerRow, tresholds) {
     const skills = getSkills(playerRow)
 
-    const SC = skills[0].querySelector('span[class*="denom"]').textContent.trim()
-    const PA = skills[3].querySelector('span[class*="denom"]').textContent.trim()
-    const DP = skills[7].querySelector('span[class*="denom"]').textContent.trim()
+    const SC = skills[0].querySelector(skillDenomSpanSelector).textContent.trim()
+    const PA = skills[3].querySelector(skillDenomSpanSelector).textContent.trim()
+    const DP = skills[7].querySelector(skillDenomSpanSelector).textContent.trim()
     const penaltyKick = Math.floor(Math.max(1.2 * SC, 0.8 * PA))
     const composure_treshold = tresholds.composure ?? 50
     const arrogance_treshold = tresholds.arrogance ?? 50
@@ -85,24 +142,24 @@ export function isReasonableSkill(playerRow, tresholds) {
 }
 
 export function isInAttackZone(playerRow) {
-    return playerRow.querySelector(".attack-zone") != null
+    return playerRow.querySelector(attackZoneSelector) != null
 }
 
 export function isInMidfieldZone(playerRow) {
-    return playerRow.querySelector(".middle-zone") != null
+    return playerRow.querySelector(middleZoneSelector) != null
 }
 
 export function isInDefenceZone(playerRow) {
-    return playerRow.querySelector(".defence-zone") != null
+    return playerRow.querySelector(defenceZoneSelector) != null
 }
 
 export function isSub(playerRow) {
-    return playerRow.querySelector(".substitute") != null
+    return playerRow.querySelector(substituteSelector) != null
 }
 
 function getContainerForHeaderName(headerName) {
     // Find all h2 elements
-    const headers = document.querySelectorAll("h2")
+    const headers = document.querySelectorAll(sectionHeaderSelector)
 
     // Find the one with the text "Player Selection"
     const targetHeader = Array.from(headers).find(h => h.textContent.trim() === headerName)
@@ -131,8 +188,8 @@ export function getAllPlayerOrdersRows() {
 export function getPlayerSelectFor(playerID) {
     const allPlayerSelects = getAllPlayerSelects()
     const playerSelect = Array.from(allPlayerSelects).find(playerSelect => {
-        const a = playerSelect.querySelector('fw-player-card fw-player-hover div.hovercard a')
-        return a != null,
+        const a = playerSelect.querySelector(hovercardPlayerLinkSelector)
+        return a != null &&
             a.hasAttribute("href") &&
             a.getAttribute("href").trim() !== "" &&
             !a.getAttribute("href").startsWith("javascript:") &&
@@ -153,7 +210,7 @@ export function getPlayerLinks(selector) {
     }
 
     // Get all <a> descendants
-    const links = container.querySelectorAll('fw-player-card fw-player-hover div.hovercard a')
+    const links = container.querySelectorAll(hovercardPlayerLinkSelector)
 
     const filteredLinks = Array.from(links).filter(a =>
         a.hasAttribute("href") &&
@@ -170,11 +227,11 @@ export function getHrefList(selector) {
 }
 
 export function getSetPiecesRoleRowWith(title, container) {
-    const mainContainer = container.querySelector("div.card-body")
-    const rolesContainers = mainContainer.querySelectorAll("div.set-pieces-role-row")
+    const mainContainer = container.querySelector(cardBodySelector)
+    const rolesContainers = mainContainer.querySelectorAll(setPiecesRoleRowSelector)
     const rowWithTitle = Array.from(rolesContainers)
         .find(container =>
-            container.querySelector('p')?.textContent.trim() === title
+            container.querySelector(setPiecesRoleRowTitleSelector)?.textContent.trim() === title
         )
     if (rowWithTitle) {
         console.debug("Found row:", rowWithTitle)
@@ -203,4 +260,36 @@ export function proposedCrossTakersDisplayed() {
 /////////////////////// Proposed Long Shot Takers ///////////////////
 export function proposedLongShotTakersDisplayed() {
     return document.querySelector(`#${proposedLongShootersListID}`) != null
+}
+
+// ---------------------------------------------------------------------------
+// Node getters
+// ---------------------------------------------------------------------------
+
+export function getCheckboxInsertionPoint() {
+    return document.querySelector(checkboxInsertionPointSelector)
+}
+
+export function getFormationListToolbar() {
+    return document.querySelector(formationListToolbarSelector)
+}
+
+export function getFormationListToolbarEnd(toolbar) {
+    return toolbar.querySelector(formationListToolbarEndSelector)
+}
+
+export function getAllPlayerCards() {
+    return document.querySelectorAll(playerCardSelector)
+}
+
+export function getPlayerNameElement(playerRow) {
+    return playerRow.querySelector(playerNameSelector)
+}
+
+export function getTriggersActionsToolbar() {
+    return document.querySelector(actionsToolbarSelector)
+}
+
+export function getSectionDivider(parentNode) {
+    return parentNode.querySelector(sectionDividerSelector)
 }
