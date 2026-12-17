@@ -17,7 +17,6 @@ export const questionMarkSymbol = "\u2370" // Not used
 export const infoSymbol = "\u24D8"
 export const matchLinkQuery = "i.bi-file-text"
 export const navTabsQuery = "ul.nav-tabs"
-export const navTabsContainerQuery = "div.fw-nav-tabs-scroll"
 export const playerStatusQuery = "td fw-player-status"
 export const playerSummaryStatsTableQuery = "table.player-summary-stats-table"
 export const playerReportTableQuery = "table.player-detail-report-table"
@@ -26,8 +25,6 @@ export const playerTrainingTableQuery = "table.player-detail-training-table"
 export const playerClubMetaTableQuery = "table.player-club-meta-table"
 export const playerMinutesSinceInjuryRowClass = utils.pluginNodeClass + "InjuryInfo"
 
-export const opponentSquadTableQuery = "table.club-squad-table"
-export const opponentFixturesTableQuery = "table.club-fixtures-table"
 export const ownClubFixturesTableQuery = "table.fixture-table"
 export const specialTalentSymbol = "⚡︎" // used for checkboxes
 export const specialTalentSymbolClass = "bi bi-lightning special-ability"
