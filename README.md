@@ -272,12 +272,21 @@ Here is an overview of features per page:
 - trevor analyzer button
 
 ### /player
-### Overview
+#### Overview
 - injuries & minutes played info below the player status
 - computed skills additions (midfield dominance, offensive/defensive assistance)
 - training simulation button
 - buying guide for transfer listed players
-### Matches
+#### Matches
 - additional Details tab in the Matches list
 - match badges (Y/S letters) in the Matches list
 - match data indicators in the Matches list
+
+### /players
+- checkboxes above the player list (special talents, teamwork, sportsmanship, advanced development, estimated potential)
+- additional columns: experience (Exp), long shot (LS), midfield dominance (MD), offensive assistance (OA), defensive assistance (DA)
+- special talents column with symbols
+- special talents skills adjustments
+- better readable player tags
+- simple row highlighting (click)
+- advanced row highlighting (keyboard shortcuts)

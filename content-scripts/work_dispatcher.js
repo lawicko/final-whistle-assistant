@@ -26,7 +26,8 @@ const skipSelectors = [
     "div.hovercard-detail",
     "div.ngx-spinner",
     "div.ngx-bar",
-    "div.popover-body"
+    "div.popover-body",
+    "div.dropdown"
 ]
 
 /**

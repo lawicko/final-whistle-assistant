@@ -26,7 +26,7 @@ let lastCompletedPassSignature = null
 const CHECKBOXES_SIGNATURE_KEYS = ["specialTalents", "teamwork", "sportsmanship", "advancedDevelopment", "estimatedPotential"]
 
 function computePlayersTableSignature(tableNode, checkboxesData) {
-    const rows = document.querySelectorAll("table > tbody > tr:has(fw-player-hover)")
+    const rows = discovery.getPlayersTableRows()
     const ids = Array.from(rows, row => listUtils.id(row) ?? "!")
     const discoveryState = [
         discovery.isShowingAttackers(),
@@ -90,7 +90,7 @@ function createHoverCardCell(tag, mainLabel, hoverContent, extraClass = "") {
 // Adds the headers to the players table
 async function createHeaders() {
     console.debug(`appending headers...`)
-    const headerRow = document.querySelector("table > thead > tr:first-of-type");
+    const headerRow = discovery.getPlayersTableHeaderRow();
 
     console.debug(
         "isShowingAttackers:", discovery.isShowingAttackers(),
@@ -190,7 +190,7 @@ async function appendAdditionalInfo(checkboxesData, animate = false) {
         "isShowingGoalkeepers:", discovery.isShowingGoalkeepers()
     )
 
-    let rows = document.querySelectorAll("table > tbody > tr:has(fw-player-hover)")
+    let rows = discovery.getPlayersTableRows()
     const overrides = await db.getOverrides()
     // Fetch all player profiles up front, in parallel: awaiting one
     // runtime.sendMessage round-trip per row made a full pass take seconds on
@@ -396,7 +396,7 @@ export async function processPlayersPage() {
     }
 
     console.info(`${utils.version} 🧍🧍🧍🧍 Processing players page`)
-    let tableNode = document.querySelector("table.table")
+    let tableNode = discovery.getPlayersTable()
     if (!(tableNode && tableNode.rows.length > 1)) {
         return
     }
@@ -418,8 +418,7 @@ export async function processPlayersPage() {
     await skipPlayersUpdate.run(async () => {
         cleanUpNodeForPlayers(tableNode)
 
-        const checkboxInsertionPointQuery = "fw-players div.card-header > div.row"
-        const checkboxInsertionPoint = document.querySelector(checkboxInsertionPointQuery)
+        const checkboxInsertionPoint = discovery.getCheckboxInsertionPoint()
         if (checkboxInsertionPoint) {
             insertCheckboxesForData(
                 { node: checkboxInsertionPoint, method: "default" },
@@ -427,7 +426,7 @@ export async function processPlayersPage() {
                 (cData, animate) => { appendAdditionalInfo(cData, animate) }
             )
         } else {
-            console.warn("Could not find checkbox insertion point. Query:", checkboxInsertionPointQuery)
+            console.warn("Could not find checkbox insertion point. Selector:", discovery.checkboxInsertionPointSelector)
         }
 
         const footDisplay = getFootDisplay(tableNode)
@@ -450,7 +449,7 @@ function getFootDisplay(table) {
 }
 
 async function updateFootInfo() {
-    let rows = document.querySelectorAll("table > tr:has(fw-player-hover)")
+    let rows = discovery.getPlayersTableRows()
     const playerRows = [...rows]
         .map(row => ({
             playerID: listUtils.id(row),
