@@ -1,8 +1,8 @@
 import { processPlayedMatches } from '../../shared/match_data_gathering_indicators.js'
 import { pluginNodeClass, version } from '../../core/utils.js'
-import { matchLinkQuery, navTabsQuery } from '../../core/ui_utils.js'
 import { createUpdateSkipper } from '../../shared/update_skip.js'
 import * as db from '../../database/db_access.js'
+import * as discovery from './league+discovery.js'
 
 const skipLeagueUpdate = createUpdateSkipper()
 
@@ -15,25 +15,25 @@ export async function processLeaguePage() {
     console.info(`${version} ⚽📊 Processing league page`)
 
     await skipLeagueUpdate.run(async () => {
-        if (isShowingOverviewLastRound() || isShowingFixtures()) {
-            const playedMatchesContainers = document.querySelectorAll(`fw-fixtures table.fixture-table tr:has(td a ${matchLinkQuery})`)
+        if (discovery.isShowingOverviewLastRound() || discovery.isShowingFixtures()) {
+            const playedMatchesContainers = discovery.getPlayedMatchesContainers()
             console.debug("playedMatchesContainers", playedMatchesContainers)
             if (playedMatchesContainers.length > 0) {
                 await processPlayedMatches(playedMatchesContainers, {
-                    matchLinkContainerQuery: `td:has(a ${matchLinkQuery})`,
-                    matchLinkElementQuery: "a",
+                    matchLinkContainerQuery: discovery.matchLinkContainerQuery,
+                    matchLinkElementQuery: discovery.matchLinkElementQuery,
                     commentStart: `⚽ Processing matches in the league fixtures`,
                     commentFinished: `🔴🟠🟡🟢 Processed matches in the league fixtures, missing data indicators added`
                 })
             }
         }
 
-        const leagueSelector = document.querySelector("div.league-header-selects select[name='leagueTypeHeader']")
+        const leagueSelector = discovery.getLeagueTypeSelect()
         if (leagueSelector) {
             const currentSelection = leagueSelector.value
             // console.info("Current league selection:", currentSelection)
 
-            const leagueControlRow = document.querySelector("h5.league-header > div")
+            const leagueControlRow = discovery.getLeagueControlRow()
             if (leagueControlRow) {
                 let setLeagueButtonID = pluginNodeClass + "SetLeagueButton"
                 if (!leagueControlRow.querySelector(`button#${setLeagueButtonID}`)) {
@@ -54,19 +54,4 @@ export async function processLeaguePage() {
             }
         }
     })
-}
-
-function isShowingFixtures() {
-    const activeTabs = document.querySelectorAll(`${navTabsQuery} > li.nav-item > a.nav-link.active[aria-selected='true']`)
-    const fixturesSelected = [...activeTabs].filter(el => el.textContent.trim() === "Fixtures").length > 0
-    return fixturesSelected
-}
-
-function isShowingOverviewLastRound() {
-    const activeTabs = document.querySelectorAll(`${navTabsQuery} > li.nav-item > a.nav-link.active[aria-selected='true']`)
-    const overviewSelected = [...activeTabs].filter(el => el.textContent.trim() === "Overview").length > 0
-    if (!overviewSelected) return false
-
-    const lastRoundSelected = [...activeTabs].filter(el => el.textContent.trim() === "Last Round").length > 0
-    return lastRoundSelected
 }
