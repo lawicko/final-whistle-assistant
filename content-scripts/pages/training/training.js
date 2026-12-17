@@ -45,6 +45,7 @@ async function updateAdditionalInfo(checkboxesData) {
     let rows = trainingFeed.querySelectorAll("article.training-feed-row")
     for (const row of rows) {
         const playerID = listUtils.id(row)
+        if (!playerID) continue
         const loadedPlayerData = await db.getPlayer(playerID)
         listUtils.processTableRow(
             row,

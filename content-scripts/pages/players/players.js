@@ -9,6 +9,57 @@ import * as discovery from "./players+discovery.js"
 
 const skipPlayersUpdate = createUpdateSkipper()
 
+// Rows that were inserted by the page but whose content (e.g. hover card) has not been
+// rendered yet are skipped during processing and retried a bounded number of times.
+const NOT_READY_RETRY_MS = 300
+const NOT_READY_MAX_RETRIES = 5
+let notReadyRetries = 0
+
+// Signature of the last pass that processed every row. A pass which would produce
+// exactly the same result (same rows and IDs, same checkbox and discovery state,
+// plugin cells already in place) is skipped entirely, so the DOM changes made by
+// this processor cannot re-trigger another full rebuild. The signature is only
+// remembered when no rows were pending, otherwise the retry passes must be able
+// to pick the pending rows up.
+let lastCompletedPassSignature = null
+
+const CHECKBOXES_SIGNATURE_KEYS = ["specialTalents", "teamwork", "sportsmanship", "advancedDevelopment", "estimatedPotential"]
+
+function computePlayersTableSignature(tableNode, checkboxesData) {
+    const rows = document.querySelectorAll("table > tbody > tr:has(fw-player-hover)")
+    const ids = Array.from(rows, row => listUtils.id(row) ?? "!")
+    const discoveryState = [
+        discovery.isShowingAttackers(),
+        discovery.isShowingMidfielders(),
+        discovery.isShowingDefenders(),
+        discovery.isShowingGoalkeepers()
+    ].join(",")
+    const checkboxesState = CHECKBOXES_SIGNATURE_KEYS.map(key => !!checkboxesData[key]).join(",")
+    const pluginCells = tableNode.querySelectorAll(`td.${utils.pluginNodeClass}`).length
+    const pluginHeaders = tableNode.querySelectorAll(`th.${utils.pluginNodeClass}`).length
+    return JSON.stringify([ids, discoveryState, checkboxesState, pluginCells, pluginHeaders])
+}
+
+function scheduleRetryForNotReadyRows(notReadyRows) {
+    if (notReadyRows === 0) {
+        notReadyRetries = 0
+        return
+    }
+    if (notReadyRetries >= NOT_READY_MAX_RETRIES) {
+        console.warn(`${utils.version} 🧍 Still ${notReadyRows} player row(s) not ready after ${NOT_READY_MAX_RETRIES} retries, giving up until the next page update`)
+        notReadyRetries = 0
+        return
+    }
+    notReadyRetries++
+    console.debug(`🧍 ${notReadyRows} player row(s) not ready yet, retrying in ${NOT_READY_RETRY_MS}ms (attempt ${notReadyRetries}/${NOT_READY_MAX_RETRIES})`)
+    setTimeout(() => {
+        // only retry while still on the players page
+        if (document.querySelector("fw-players")) {
+            processPlayersPage()
+        }
+    }, NOT_READY_RETRY_MS)
+}
+
 /**
  * Creates a <td> or <th> element with a hover-card.
  *
@@ -141,15 +192,30 @@ async function appendAdditionalInfo(checkboxesData, animate = false) {
 
     let rows = document.querySelectorAll("table > tbody > tr:has(fw-player-hover)")
     const overrides = await db.getOverrides()
+    // Fetch all player profiles up front, in parallel: awaiting one
+    // runtime.sendMessage round-trip per row made a full pass take seconds on
+    // large tables, which starved the page rendering and slowed every update.
+    const playerIDs = Array.from(rows, row => listUtils.id(row))
+    const loadedPlayersData = await Promise.all(playerIDs.map(playerID => playerID ? db.getPlayer(playerID) : null))
+    let notReadyRows = 0
+    let rowIndex = 0
     for (const row of rows) {
-        const playerID = listUtils.id(row)
-        const loadedPlayerData = await db.getPlayer(playerID)
+        const playerID = playerIDs[rowIndex]
+        const loadedPlayerData = loadedPlayersData[rowIndex]
+        rowIndex++
+        if (!playerID) {
+            // The row has been inserted, but its content (e.g. hover card) has
+            // not been rendered yet; it will be picked up by a retry or the
+            // next page update
+            notReadyRows++
+            continue
+        }
         listUtils.processTableRow(
             row,
             loadedPlayerData,
             checkboxesData,
             (row) => playerID,
-            (row) => row.querySelector("td a span:not(.flag)").textContent.trim(),
+            (row) => row.querySelector("td a span:not(.flag)")?.textContent.trim() ?? "",
             (row) => row.querySelector(uiUtils.playerStatusQuery),
             true,
             animate
@@ -314,6 +380,7 @@ async function appendAdditionalInfo(checkboxesData, animate = false) {
             }
         }
     }
+    return notReadyRows
 }
 
 function cleanUpNodeForPlayers(tableNode) {
@@ -330,37 +397,52 @@ export async function processPlayersPage() {
 
     console.info(`${utils.version} 🧍🧍🧍🧍 Processing players page`)
     let tableNode = document.querySelector("table.table")
-    if (tableNode && tableNode.rows.length > 1) {
-
-        console.debug(`Found the following table: `, tableNode)
-        console.debug(`tableNode.rows.length: ${tableNode.rows.length}`)
-
-        await skipPlayersUpdate.run(async () => {
-            const checkboxesData = await getCheckboxesDataFromDB()
-
-            cleanUpNodeForPlayers(tableNode)
-
-            const checkboxInsertionPointQuery = "fw-players div.card-header > div.row"
-            const checkboxInsertionPoint = document.querySelector(checkboxInsertionPointQuery)
-            if (checkboxInsertionPoint) {
-                insertCheckboxesForData(
-                    { node: checkboxInsertionPoint, method: "default" },
-                    { checkboxesDataFromStorage: checkboxesData },
-                    (cData, animate) => { appendAdditionalInfo(cData, animate) }
-                )
-            } else {
-                console.warn("Could not find checkbox insertion point. Query:", checkboxInsertionPointQuery)
-            }
-
-            const footDisplay = getFootDisplay(tableNode)
-            if (footDisplay) {
-                await updateFootInfo()
-            }
-
-            await createHeaders()
-            await appendAdditionalInfo(checkboxesData)
-        })
+    if (!(tableNode && tableNode.rows.length > 1)) {
+        return
     }
+
+    console.debug(`Found the following table: `, tableNode)
+    console.debug(`tableNode.rows.length: ${tableNode.rows.length}`)
+
+    const checkboxesData = await getCheckboxesDataFromDB()
+    const signature = computePlayersTableSignature(tableNode, checkboxesData)
+    if (signature === lastCompletedPassSignature) {
+        // Nothing changed since the last completed pass: bail out without
+        // touching the DOM, otherwise the processor would keep re-triggering
+        // itself through the mutations of its own clean-up and rebuild.
+        console.info(`${utils.version} 🧍🧍🧍🧍 Players table already up to date, skipping rebuild`)
+        return
+    }
+
+    let notReadyRows = 0
+    await skipPlayersUpdate.run(async () => {
+        cleanUpNodeForPlayers(tableNode)
+
+        const checkboxInsertionPointQuery = "fw-players div.card-header > div.row"
+        const checkboxInsertionPoint = document.querySelector(checkboxInsertionPointQuery)
+        if (checkboxInsertionPoint) {
+            insertCheckboxesForData(
+                { node: checkboxInsertionPoint, method: "default" },
+                { checkboxesDataFromStorage: checkboxesData },
+                (cData, animate) => { appendAdditionalInfo(cData, animate) }
+            )
+        } else {
+            console.warn("Could not find checkbox insertion point. Query:", checkboxInsertionPointQuery)
+        }
+
+        const footDisplay = getFootDisplay(tableNode)
+        if (footDisplay) {
+            await updateFootInfo()
+        }
+
+        await createHeaders()
+        notReadyRows = await appendAdditionalInfo(checkboxesData)
+    })
+
+    lastCompletedPassSignature = notReadyRows === 0
+        ? computePlayersTableSignature(tableNode, checkboxesData)
+        : null
+    scheduleRetryForNotReadyRows(notReadyRows)
 }
 
 function getFootDisplay(table) {
@@ -369,18 +451,16 @@ function getFootDisplay(table) {
 
 async function updateFootInfo() {
     let rows = document.querySelectorAll("table > tr:has(fw-player-hover)")
-    const playersIDs = [...rows].map(row => listUtils.id(row))
-    const footInfo = [...rows].map(row => row.querySelector('td > div.opacity-08.ng-star-inserted').textContent.trim())
-    await db.bulkGetPlayers(playersIDs)
-    if (playersIDs.length != footInfo.length) {
-        console.warn("Tried to update foot info for the players, but the players from storage have different size than footInfo array. Aborting before we corrupt the DB.", playersIDs, footInfo)
-        return
-    }
-    for (let i = 0; i < playersIDs.length; i++) {
-        const playerID = playersIDs[i]
-        if (!playerID) continue
-
-        const fInfo = footInfo[i]
+    const playerRows = [...rows]
+        .map(row => ({
+            playerID: listUtils.id(row),
+            foot: row.querySelector('td > div.opacity-08.ng-star-inserted')?.textContent.trim() ?? null
+        }))
+        .filter(row => row.playerID && row.foot)
+    await db.bulkGetPlayers(playerRows.map(row => row.playerID))
+    for (const row of playerRows) {
+        const playerID = row.playerID
+        const fInfo = row.foot
         await db.updatePlayer(playerID, { foot: fInfo })
     }
 }

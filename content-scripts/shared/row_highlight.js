@@ -220,7 +220,8 @@ async function processTableRows(rows, config = {
         if (config.persistentHighlight) {
             const playerID = getPlayerIDFromRow(tr)
             if (!playerID) {
-                console.error("Tried to extract player ID from tr ", tr, " but there are no matches")
+                // Expected for rows that are not player rows or whose content has not been rendered yet
+                console.debug("Tried to extract player ID from tr ", tr, " but there are no matches")
                 continue
             }
             const classForPlayerID = rowHighlightData[playerID]

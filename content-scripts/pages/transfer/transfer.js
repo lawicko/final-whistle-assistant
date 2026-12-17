@@ -16,10 +16,11 @@ export async function processTransferPage() {
     }
     for (const row of [...rows]) {
         const playerID = listUtils.id(row)
+        if (!playerID) continue
         const playerName = row
             .querySelector('fw-player-hover div.hovercard a span')
-            .textContent
-            .trim()
+            ?.textContent
+            ?.trim() ?? ""
         const ageFromListing = listUtils.age(row)
 
         console.debug(`Processing ${playerName} (${playerID})`)

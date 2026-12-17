@@ -23,7 +23,17 @@ export function age(row) {
  * @returns {string} player ID as string
  */
 export function id(row) {
-    return utils.lastPathComponent(row.querySelector("fw-player-hover div.hovercard a").href)
+    // The hover card content is rendered lazily by the framework, so freshly
+    // inserted rows (e.g. after toggling a group on the players page) may not
+    // have it yet. The row's own player link is part of the row template and
+    // exists immediately, so it serves as a fallback.
+    const link = row.querySelector("fw-player-hover div.hovercard a")
+        ?? row.querySelector('a[href*="/player/"]')
+    if (!link) {
+        return null
+    }
+    const match = link.href.match(/\/player\/(\d+)/)
+    return match ? match[1] : null
 }
 
 /**
