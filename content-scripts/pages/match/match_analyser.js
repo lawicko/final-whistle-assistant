@@ -7,8 +7,8 @@ import {
     createMapSkillProvider,
 } from "./match_analyzer/performance.js"
 import { computeAwards, computeAwardScores, awardPointsByPlayer } from "./match_analyzer/awards.js"
-import { snapshotForDate } from "./shared/snapshots.js"
-import { bulkGetPlayers } from "./db_access.js"
+import { snapshotForDate } from '../../shared/snapshots.js'
+import { bulkGetPlayers } from '../../database/db_access.js'
 
 /**
  * Position lookup for the events tab badges. The report's own annotations

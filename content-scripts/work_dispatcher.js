@@ -1,19 +1,19 @@
-import * as utils from "./utils.js"
-import * as uiUtils from "./ui_utils.js"
-import { processTags } from './tags.js'
+import * as utils from './core/utils.js'
+import * as uiUtils from './core/ui_utils.js'
+import { processTags } from './shared/tags.js'
 import { processAcademyButtons } from './pages/academy/academy_buttons.js'
 import { processAcademyPage } from "./pages/academy/academy.js"
 import { processFixturesPage } from './pages/fixtures/fixtures.js'
-import { processMatch } from './match.js'
+import { processMatch } from './pages/match/match.js'
 import { processPlayersPage } from './pages/players/players.js'
 import { processLineupPage } from './pages/lineup/lineup.js'
 import { processPlayerPage } from './pages/player/player.js'
-import { addTableRowsHighlighting } from './row_highlight.js'
+import { addTableRowsHighlighting } from './shared/row_highlight.js'
 import { processLeaguePage } from './pages/league/league.js'
 import { processOpponentClubPage } from "./pages/club_opponent/club_opponent.js"
 import { processTransferPage } from './pages/transfer/transfer.js'
 import { processTrainingPage } from "./pages/training/training.js"
-import * as dbUtils from './db_utils.js'
+import * as dbUtils from './database/db_utils.js'
 import { setNavBarItems } from './shared/shortcuts.js'
 
 // Options for the observer (which mutations to observe)

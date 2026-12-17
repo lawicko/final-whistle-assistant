@@ -1,5 +1,5 @@
-import { snapshotForDate } from "../shared/snapshots.js"
-import * as db from "../db_access.js"
+import { snapshotForDate } from '../../../shared/snapshots.js'
+import * as db from '../../../database/db_access.js'
 
 const POLL_INTERVAL_MS = 3000
 

@@ -1,7 +1,7 @@
-import * as db from "../../db_access.js"
-import * as utils from "../../utils.js"
-import { processPlayedMatches } from '../../match_data_gathering_indicators.js'
-import { addYAndSLabelsForMatchBadges } from '../../y_and_s_labels_for_match_badges.js'
+import * as db from '../../database/db_access.js'
+import * as utils from '../../core/utils.js'
+import { processPlayedMatches } from '../../shared/match_data_gathering_indicators.js'
+import { addYAndSLabelsForMatchBadges } from '../../shared/y_and_s_labels_for_match_badges.js'
 
 export async function processPlayerMatchesTab(playerDataFromPage) {
     console.info(`⏳ ${utils.version} Processing player matches tab...`)

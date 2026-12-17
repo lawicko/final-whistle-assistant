@@ -1,6 +1,6 @@
-import * as utils from "../content-scripts/utils"
+import * as utils from '../core/utils.js'
 import { calculateDataGatheringProgressForMatch, createProgressDot } from './match_utils.js'
-import * as db from './db_access.js'
+import * as db from '../database/db_access.js'
 
 /**
  * Adds match data indicators for a given page configuration

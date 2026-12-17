@@ -1,7 +1,7 @@
-import { processPlayedMatches } from '../../match_data_gathering_indicators.js'
-import { pluginNodeClass, version } from '../../utils.js'
-import { matchLinkQuery, navTabsQuery } from '../../ui_utils.js'
-import * as db from '../../db_access.js'
+import { processPlayedMatches } from '../../shared/match_data_gathering_indicators.js'
+import { pluginNodeClass, version } from '../../core/utils.js'
+import { matchLinkQuery, navTabsQuery } from '../../core/ui_utils.js'
+import * as db from '../../database/db_access.js'
 
 export async function processLeaguePage() {
     console.info(`${version} ⚽📊 Processing league page`)

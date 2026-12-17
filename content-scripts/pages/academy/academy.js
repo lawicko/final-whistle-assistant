@@ -1,4 +1,4 @@
-import * as utils from "../../utils.js"
+import * as utils from '../../core/utils.js'
 import * as integrationUtils from "../../integrations/integrations_utls.js"
 
 const trainingSimulationButtonClass = utils.pluginNodeClass + "TrainingSimulation"

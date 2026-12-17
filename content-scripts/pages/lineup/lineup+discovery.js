@@ -1,5 +1,5 @@
-import * as ui from "../../ui_utils.js"
-import * as utils from "../../utils.js"
+import * as ui from '../../core/ui_utils.js'
+import * as utils from '../../core/utils.js'
 
 export const arroganceTresholdImputID = "arrogance-treshold"
 export const proposedAnchorsListID = "proposed-anchors"

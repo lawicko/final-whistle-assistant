@@ -1,6 +1,6 @@
 import * as playerUtils from "./player+utils.js"
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
 
 export async function processPlayerReports(currentPlayerRepresentationInStorage) {
     console.info(`⏳ ${utils.version} Processing player reports tab...`)

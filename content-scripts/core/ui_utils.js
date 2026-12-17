@@ -1,5 +1,5 @@
 import * as utils from "./utils.js"
-import * as db from './db_access.js'
+import * as db from '../database/db_access.js'
 
 // The node that will be observed for mutations
 export const alwaysPresentNode = document.querySelector("body")

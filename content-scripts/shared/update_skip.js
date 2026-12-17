@@ -1,4 +1,4 @@
-import { DEBOUNCE_WAIT_MS_LATER } from "../utils.js"
+import { DEBOUNCE_WAIT_MS_LATER } from '../core/utils.js'
 
 /**
  * Creates an update skipper: a helper that prevents redundant re-processing

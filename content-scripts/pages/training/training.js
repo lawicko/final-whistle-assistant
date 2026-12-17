@@ -1,10 +1,10 @@
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
-import * as listUtils from "../../list_utils.js"
-import { addTableRowsHighlightingForTraining } from "../../row_highlight.js"
-import { processTags } from "../../tags.js"
-import * as db from "../../db_access.js"
-import * as dbUtils from '../../db_utils.js'
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
+import * as listUtils from '../../shared/list_utils.js'
+import { addTableRowsHighlightingForTraining } from '../../shared/row_highlight.js'
+import { processTags } from '../../shared/tags.js'
+import * as db from '../../database/db_access.js'
+import * as dbUtils from '../../database/db_utils.js'
 
 export async function processTrainingPage() {
     console.info(`${utils.version} 🏋️ Processing training page`)

@@ -1,4 +1,4 @@
-import { PositionsKeys } from "./ui_utils.js"
+import { PositionsKeys } from '../../core/ui_utils.js'
 
 export const PersonalitiesKeys = {
     Ambition: "ambition",

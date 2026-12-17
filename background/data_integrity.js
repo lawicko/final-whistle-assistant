@@ -1,4 +1,4 @@
-import * as utils from "../content-scripts/utils"
+import * as utils from '../content-scripts/core/utils.js'
 
 export async function checkDataIntegrityFor(playersDataFromStorage, matches, repair = false) {
     console.info("📚 Checking data integrity")

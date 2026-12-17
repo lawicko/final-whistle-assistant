@@ -1,6 +1,6 @@
-import { toggleClass, alwaysPresentNode } from "./ui_utils";
-import { storage, pluginNodeClass, version } from "./utils.js";
-import * as db from "./db_access.js"
+import { toggleClass, alwaysPresentNode } from '../core/ui_utils.js';
+import { storage, pluginNodeClass, version } from '../core/utils.js';
+import * as db from '../database/db_access.js'
 
 // Helpers
 function getPlayerIDFromRow(tr) {

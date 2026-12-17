@@ -1,7 +1,7 @@
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
-import * as listUtils from "../../list_utils.js"
-import * as db from "../../db_access.js"
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
+import * as listUtils from '../../shared/list_utils.js'
+import * as db from '../../database/db_access.js'
 
 export async function processTransferPage() {
     console.info(`${utils.version} 💸 Processing transfer page`)

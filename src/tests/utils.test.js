@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { isEmpty, getSeasonStartDates } from "../../content-scripts/utils.js"
+import { isEmpty, getSeasonStartDates } from '../../content-scripts/core/utils.js'
 
 function makeDate(year, month, day) {
     return new Date(Date.UTC(year, month - 1, day));

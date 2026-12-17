@@ -1,10 +1,10 @@
 import * as checkboxesModule from "../../shared/checkboxes.js"
 import * as common from "./lineup+common.js"
-import * as db from "../../db_access.js"
+import * as db from '../../database/db_access.js'
 import * as discovery from "./lineup+discovery.js"
-import * as listUtils from "../../list_utils.js"
-import * as ui from "../../ui_utils.js"
-import * as utils from "../../utils.js"
+import * as listUtils from '../../shared/list_utils.js'
+import * as ui from '../../core/ui_utils.js'
+import * as utils from '../../core/utils.js'
 import { createUpdateSkipper } from "../../shared/update_skip.js"
 
 const skipPlayerOrdersTabUpdate = createUpdateSkipper()

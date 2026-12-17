@@ -1,8 +1,8 @@
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
 import * as discovery from "./player+discovery.js"
-import { parseNumber } from "../../list_utils.js"
-import * as specialTalentsUtils from "../../special_talents_utils.js"
+import { parseNumber } from '../../shared/list_utils.js'
+import * as specialTalentsUtils from '../../shared/special_talents_utils.js'
 import { skillIndexGoalkeepers, skillIndexOutfielders } from "../../shared/skills.js"
 
 const stClass = utils.pluginNodeClass + "SpecialTalentModified"

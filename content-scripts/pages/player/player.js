@@ -1,7 +1,7 @@
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
 import * as playerUtils from "./player+utils.js"
-import * as db from "../../db_access.js"
+import * as db from '../../database/db_access.js'
 import { processPlayerMatchesTab } from "./player+matches.js"
 import { processPlayerReports } from "./player+reports.js"
 import { processPlayerTraining } from "./player+training.js"

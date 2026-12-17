@@ -4,7 +4,7 @@ import * as formationTab from "./lineup+formation.js"
 import * as playerOrdersTab from "./lineup+playerOrders.js"
 import * as setPiecesTab from "./lineup+setPieces.js"
 import * as triggerTab from "./lineup+triggers.js"
-import * as utils from "../../utils.js"
+import * as utils from '../../core/utils.js'
 
 export async function processLineupPage() {
     console.info(`${utils.version} ⚽ Processing lineup page...`)

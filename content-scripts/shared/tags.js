@@ -1,5 +1,5 @@
-import { addCSS, version } from './utils.js';
-import * as db from './db_access.js'
+import { addCSS, version } from '../core/utils.js';
+import * as db from '../database/db_access.js'
 
 async function applyCustomColorsForTags() {
     console.debug(`Applying custom colors for tags...`);

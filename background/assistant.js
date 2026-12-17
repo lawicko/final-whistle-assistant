@@ -7,9 +7,9 @@ import {
     optionsStorage,
     storage,
     version
-} from '../content-scripts/utils.js';
+} from '../content-scripts/core/utils.js';
 
-import { calculateDataGatheringProgressForMatch } from '../content-scripts/match_utils.js'
+import { calculateDataGatheringProgressForMatch } from '../content-scripts/shared/match_utils.js'
 import { checkDataIntegrityFor } from './data_integrity.js'
 import { getDB, initDB } from './database.js'
 

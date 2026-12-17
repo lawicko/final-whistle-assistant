@@ -1,5 +1,5 @@
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
 
 function minutesPlayedBetween(minutesPlayed, injurDatesAsStrings) {
     console.debug("***************** minutesPlayedBetween *****************")

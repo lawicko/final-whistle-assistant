@@ -1,7 +1,7 @@
-import { version } from '../../utils.js';
-import { processPlayedMatches } from '../../match_data_gathering_indicators.js'
-import { addYAndSLabelsForMatchBadges } from '../../y_and_s_labels_for_match_badges.js'
-import { matchLinkQuery } from '../../ui_utils.js';
+import { version } from '../../core/utils.js';
+import { processPlayedMatches } from '../../shared/match_data_gathering_indicators.js'
+import { addYAndSLabelsForMatchBadges } from '../../shared/y_and_s_labels_for_match_badges.js'
+import { matchLinkQuery } from '../../core/ui_utils.js';
 import { createUpdateSkipper } from '../../shared/update_skip.js'
 
 const skipFixturesUpdate = createUpdateSkipper()

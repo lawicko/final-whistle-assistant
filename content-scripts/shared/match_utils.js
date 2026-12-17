@@ -1,4 +1,4 @@
-import * as utils from "../content-scripts/utils"
+import * as utils from '../core/utils.js'
 
 export function calculateDataGatheringProgressForMatch(matchDataFromStorage) {
     let progress = 0

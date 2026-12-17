@@ -1,8 +1,8 @@
-import * as utils from "./utils.js"
-import * as uiUtils from "./ui_utils.js"
+import * as utils from '../core/utils.js'
+import * as uiUtils from '../core/ui_utils.js'
 import * as specialTalentsUtils from "./special_talents_utils.js"
-import * as db from "./db_access.js"
-import { skillIndexGoalkeepers, skillIndexOutfielders } from "./shared/skills.js"
+import * as db from '../database/db_access.js'
+import { skillIndexGoalkeepers, skillIndexOutfielders } from './skills.js'
 
 export function parseNumber(node) {
     return Number(node.textContent.replace(/\D/g, ''))

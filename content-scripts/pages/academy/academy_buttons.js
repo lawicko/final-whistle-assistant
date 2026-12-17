@@ -1,4 +1,4 @@
-import { addCSS, version } from "../../utils";
+import { addCSS, version } from '../../core/utils.js';
 
 export function processAcademyButtons() {
     console.info(`${version} Processing academy buttons...`);

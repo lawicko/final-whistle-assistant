@@ -1,6 +1,6 @@
-import * as db from "../db_access.js"
-import * as uiUtils from "../ui_utils.js"
-import * as utils from "../utils.js"
+import * as db from '../database/db_access.js'
+import * as uiUtils from '../core/ui_utils.js'
+import * as utils from '../core/utils.js'
 
 export async function getCheckboxesDataFromDB() {
     const checkboxes = await db.getCheckboxes()

@@ -1,8 +1,8 @@
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
-import * as listUtils from "../../list_utils.js"
-import * as db from "../../db_access.js"
-import { specialTalentsSymbols, specialTalentsDescriptions } from "../../special_talents_utils.js"
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
+import * as listUtils from '../../shared/list_utils.js'
+import * as db from '../../database/db_access.js'
+import { specialTalentsSymbols, specialTalentsDescriptions } from '../../shared/special_talents_utils.js'
 import { getCheckboxesDataFromDB, insertCheckboxesForData } from "../../shared/checkboxes.js"
 import { createUpdateSkipper } from "../../shared/update_skip.js"
 import * as discovery from "./players+discovery.js"

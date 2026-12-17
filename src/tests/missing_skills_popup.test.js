@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import { showMissingSkillsPopup } from "../../content-scripts/match_analyzer/missing_skills_popup.js"
+import { showMissingSkillsPopup } from '../../content-scripts/pages/match/match_analyzer/missing_skills_popup.js'
 
 const fixturesDir = join(import.meta.dirname, "../../match-analyzer-guide/match-reports")
 
@@ -18,8 +18,8 @@ function fixtureFiles() {
 // match page saved the matchPlayers). Build the squads for a fixture from
 // the players its report references.
 async function squadsForFixture(fixtureName) {
-    const { parseMatch } = await import("../../content-scripts/match_analyzer/parser.js")
-    const { collectPlayers } = await import("../../content-scripts/match_analyzer/performance.js")
+    const { parseMatch } = await import('../../content-scripts/pages/match/match_analyzer/parser.js')
+    const { collectPlayers } = await import('../../content-scripts/pages/match/match_analyzer/performance.js')
     const { events } = parseMatch(loadFixture(fixtureName))
     return { "Match Teams": collectPlayers(events).map(({ id, name }) => ({ id, name })) }
 }
@@ -54,8 +54,8 @@ describe("missing-skills popup", () => {
     })
 
     it("stays hidden when the database knows every player's skills and form", async () => {
-        const { parseMatch } = await import("../../content-scripts/match_analyzer/parser.js")
-        const { collectPlayers } = await import("../../content-scripts/match_analyzer/performance.js")
+        const { parseMatch } = await import('../../content-scripts/pages/match/match_analyzer/parser.js')
+        const { collectPlayers } = await import('../../content-scripts/pages/match/match_analyzer/performance.js')
         const { events } = parseMatch(loadFixture("2026.11.20.madfighters.match"))
         const skills = { Passing: { value: 50, exact: true } }
         const form = { value: 70, description: "Superb" }
@@ -70,8 +70,8 @@ describe("missing-skills popup", () => {
     })
 
     it("stays visible when only skills are known, without form", async () => {
-        const { parseMatch } = await import("../../content-scripts/match_analyzer/parser.js")
-        const { collectPlayers } = await import("../../content-scripts/match_analyzer/performance.js")
+        const { parseMatch } = await import('../../content-scripts/pages/match/match_analyzer/parser.js')
+        const { collectPlayers } = await import('../../content-scripts/pages/match/match_analyzer/performance.js')
         const { events } = parseMatch(loadFixture("2026.11.20.madfighters.match"))
         const skills = { Passing: { value: 50, exact: true } }
         for (const player of collectPlayers(events)) {
@@ -180,8 +180,8 @@ describe("missing-skills popup", () => {
         const onComplete = vi.fn()
 
         // Everything already collected: no popup, immediate completion.
-        const { parseMatch } = await import("../../content-scripts/match_analyzer/parser.js")
-        const { collectPlayers } = await import("../../content-scripts/match_analyzer/performance.js")
+        const { parseMatch } = await import('../../content-scripts/pages/match/match_analyzer/parser.js')
+        const { collectPlayers } = await import('../../content-scripts/pages/match/match_analyzer/performance.js')
         const { events } = parseMatch(loadFixture("2026.11.20.madfighters.match"))
         const complete = { skills: { Passing: { value: 50, exact: true } }, form: { value: 70, description: "Superb" } }
         for (const player of collectPlayers(events)) {

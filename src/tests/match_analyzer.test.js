@@ -3,12 +3,12 @@ import { describe, it, expect } from "vitest"
 import fs from "fs"
 import path from "path"
 
-import { parseMatch } from "../../content-scripts/match_analyzer/parser.js"
-import { squadLookups, resolveIdLessRefs, positionsLookup, nameIdMapFromReport, mergedPlayerByName, trackedSubstitutionPositions } from "../../content-scripts/match_analyser.js"
-import { eventTypes, orderTypes, createOpportunity, createPhase, createPlayerRef, createMatchEvent, stepKinds } from "../../content-scripts/match_analyzer/model.js"
-import { skillBandForValue, reportBandForLabel, performanceDifference, positioningRank } from "../../content-scripts/match_analyzer/quality.js"
-import { analyzePerformance, createNullSkillProvider, skillBandForSpec, isExactSpec, collectPlayers, collectPositions, formModifierFor } from "../../content-scripts/match_analyzer/performance.js"
-import { computeAwards, computeAwardScores, awardPointsByPlayer, awardFactorsFor, AWARD_WEIGHTS } from "../../content-scripts/match_analyzer/awards.js"
+import { parseMatch } from '../../content-scripts/pages/match/match_analyzer/parser.js'
+import { squadLookups, resolveIdLessRefs, positionsLookup, nameIdMapFromReport, mergedPlayerByName, trackedSubstitutionPositions } from '../../content-scripts/pages/match/match_analyser.js'
+import { eventTypes, orderTypes, createOpportunity, createPhase, createPlayerRef, createMatchEvent, stepKinds } from '../../content-scripts/pages/match/match_analyzer/model.js'
+import { skillBandForValue, reportBandForLabel, performanceDifference, positioningRank } from '../../content-scripts/pages/match/match_analyzer/quality.js'
+import { analyzePerformance, createNullSkillProvider, skillBandForSpec, isExactSpec, collectPlayers, collectPositions, formModifierFor } from '../../content-scripts/pages/match/match_analyzer/performance.js'
+import { computeAwards, computeAwardScores, awardPointsByPlayer, awardFactorsFor, AWARD_WEIGHTS } from '../../content-scripts/pages/match/match_analyzer/awards.js'
 import { migrateSkillsToSnapshots, addSkillSnapshot, snapshotForDate } from "../../content-scripts/shared/snapshots.js"
 
 const fixturesDir = path.resolve(process.cwd(), "match-analyzer-guide/match-reports")
@@ -1135,7 +1135,7 @@ describe("match record squads", () => {
     }
 
     it("attributes performance players using the squads from the match record", async () => {
-        const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
+        const { analyseMatch } = await import('../../content-scripts/pages/match/match_analyser.js')
         const squads = {
             "Fc Madfighters": [{ id: "1754307", name: "Horacy Jędryka", position: "FW" }],
             "Legion Lublin F.C.": [{ id: "1773252", name: "Diego Estanislao Alegre", position: "LM" }],
@@ -1151,7 +1151,7 @@ describe("match record squads", () => {
     })
 
     it("lists every squad player, marking those without judged actions", async () => {
-        const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
+        const { analyseMatch } = await import('../../content-scripts/pages/match/match_analyser.js')
         const squads = {
             "Fc Madfighters": [
                 { id: "1754307", name: "Horacy Jędryka", position: "FW" },
@@ -1190,7 +1190,7 @@ describe("match record squads", () => {
     })
 
     it("finds skill data for squad players the report never mentions", async () => {
-        const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
+        const { analyseMatch } = await import('../../content-scripts/pages/match/match_analyser.js')
         const squads = {
             "Fc Madfighters": [
                 { id: "1754307", name: "Horacy Jędryka", position: "FW" },
@@ -1226,7 +1226,7 @@ describe("match record squads", () => {
     })
 
     it("resolves id-less tired markers against the squads by normalized name", async () => {
-        const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
+        const { analyseMatch } = await import('../../content-scripts/pages/match/match_analyser.js')
         // The report writes tired markers without links, and lineup names can
         // carry irregular spacing; matching must be spacing-insensitive.
         const squads = {
@@ -1334,7 +1334,7 @@ describe("substitution position tracking", () => {
 
 describe("id-less mention resolution", () => {
     it("resolves isolate-order targets and tired markers to ids from the squads", async () => {
-        const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
+        const { analyseMatch } = await import('../../content-scripts/pages/match/match_analyser.js')
         const provider = { getSnapshot: () => ({ skills: { Passing: 56, "Ball Control": 55, Tackling: 13 }, form: null, timestamp: SNAPSHOT_TS }) }
         const squads = {
             "Fc Madfighters": [{ id: "1754307", name: "Horacy Jędryka", position: "FW" }],
@@ -1366,7 +1366,7 @@ describe("id-less mention resolution", () => {
     })
 
     it("resolves id-less mentions from the report's own links when squads omit the player", async () => {
-        const { analyseMatch } = await import("../../content-scripts/match_analyser.js")
+        const { analyseMatch } = await import('../../content-scripts/pages/match/match_analyser.js')
         const squads = {
             "Fc Madfighters": [{ id: "1754307", name: "Horacy Jędryka", position: "FW" }],
         }

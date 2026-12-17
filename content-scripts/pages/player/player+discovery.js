@@ -1,9 +1,9 @@
-import * as utils from "../../utils.js"
-import * as uiUtils from "../../ui_utils.js"
-import * as specialTalentsUtils from "../../special_talents_utils.js"
-import * as personalitiesUtils from "../../personalities_utils.js"
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
+import * as specialTalentsUtils from '../../shared/special_talents_utils.js'
+import * as personalitiesUtils from './personalities_utils.js'
 import * as playerUtils from "./player+utils.js"
-import * as db from "../../db_access.js"
+import * as db from '../../database/db_access.js'
 import * as integrationUtils from "../../integrations/integrations_utls.js"
 
 /**

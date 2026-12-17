@@ -1,4 +1,4 @@
-import * as utils from "../../utils.js"
+import * as utils from '../../core/utils.js'
 
 export async function processTriggersTab(animate = false) {
     console.info(`${utils.version} ⚽♟️ Processing triggers tab...`)

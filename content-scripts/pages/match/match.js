@@ -1,9 +1,9 @@
-import * as utils from './utils.js'
-import * as uiUtils from './ui_utils.js'
-import * as db from './db_access.js'
+import * as utils from '../../core/utils.js'
+import * as uiUtils from '../../core/ui_utils.js'
+import * as db from '../../database/db_access.js'
 import { analyseMatch } from './match_analyser.js';
 import { showMissingSkillsPopup } from './match_analyzer/missing_skills_popup.js'
-import * as integrationUtils from "./integrations/integrations_utls.js"
+import * as integrationUtils from '../../integrations/integrations_utls.js'
 
 export async function processMatch() {
     console.info(`⏳ ${utils.version} Processing match ${utils.lastPathComponent(window.location.pathname)}`)

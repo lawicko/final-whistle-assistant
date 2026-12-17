@@ -1,7 +1,7 @@
-import * as db from "../../db_access.js"
+import * as db from '../../database/db_access.js'
 import * as discovery from "./lineup+discovery.js"
-import * as ui from "../../ui_utils.js"
-import * as utils from "../../utils.js"
+import * as ui from '../../core/ui_utils.js'
+import * as utils from '../../core/utils.js'
 
 export function shouldApplyComposure(isInAttackZone, isInMidfieldZone, isSub, reasonablePenaltyKick) {
     return isInAttackZone || isInMidfieldZone || (isSub && reasonablePenaltyKick)
