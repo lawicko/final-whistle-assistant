@@ -197,6 +197,30 @@ browser.runtime.onMessage.addListener((message) => {
 // Start observing once
 universalObserver.observe(uiUtils.alwaysPresentNode, observationConfig);
 
+// The game switches lineup tabs (Set Pieces, Player Orders, ...) by only
+// changing attributes — the active class on the nav links and the visibility
+// of the already-mounted tab panes. That produces no childList mutations and
+// no URL change message, so the universalObserver never dispatches a pass for
+// it. A dedicated observer watches for class changes on nav links and
+// dispatches the lineup processing; on other pages it is a cheap no-op
+// because dispatchWork routes by the last known URL.
+const navTabsObserver = new MutationObserver((mutationList) => {
+    const url = lastMessageFromBackground?.url
+    if (!url || !url.includes("lineup")) {
+        return
+    }
+    const navLinkClassChanged = mutationList.some(mutationRecord =>
+        mutationRecord.target.nodeType === Node.ELEMENT_NODE &&
+        mutationRecord.target.matches("a.nav-link")
+    )
+    if (navLinkClassChanged) {
+        console.debug("navTabsObserver: nav link class changed, dispatching lineup processing")
+        debouncedProcessLineupPage()
+    }
+});
+
+navTabsObserver.observe(uiUtils.alwaysPresentNode, { attributes: true, attributeFilter: ["class"], childList: false, subtree: true });
+
 // Debounced processors with auto-reconnect
 const debouncedProcessAcademyPage = makeDebouncedWithReconnect(
     async () => {

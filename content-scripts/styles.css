@@ -57,6 +57,23 @@ span.sportsmanship {
   margin-left: 4px;
 }
 
+/* Lineup player cards (Formation, Set Pieces, Player Orders): center the
+   plugin personality symbols and the form indicator against the middle of
+   the player name. The translateY nudges on the personality symbols and the
+   baseline alignment of the 16px form indicator wrapper misalign them in
+   this inline context. */
+fw-player-card div.p-name span.leadership,
+fw-player-card div.p-name span.sportsmanship,
+fw-player-card div.p-name span.composure,
+fw-player-card div.p-name span.arrogance {
+  transform: none;
+  vertical-align: middle;
+}
+
+fw-player-card div:has(> span.FinalWhistlePluginNewFormIndicator) {
+  vertical-align: middle;
+}
+
 /*
 Lineup Proposed Container
 */
@@ -243,6 +260,28 @@ span.teamwork {
   transform: translateY(5%);
   /* pull back by half of own height */
   margin-left: 4px;
+}
+
+/* Squad list name rows (/players and opponent squad): the plugin symbols and
+   AD/EP marks appended to fw-player-status are centered by letting the name
+   row's align-items:center do the work. The positional hacks above (and on
+   .FinalWhistlePlugin_detailedPropertyContainer) are designed for table-cell
+   contexts and misalign the elements in this flex row, so they are reset
+   here. */
+div.squad-player-name-row fw-player-status {
+  display: inline-flex;
+  align-items: center;
+}
+
+div.squad-player-name-row fw-player-status span.teamwork,
+div.squad-player-name-row fw-player-status span.sportsmanship {
+  transform: none;
+}
+
+div.squad-player-name-row fw-player-status .FinalWhistlePlugin_detailedPropertyContainer {
+  position: static;
+  top: auto;
+  transform: none;
 }
 
 fw-players div.card-header>div.row>input,

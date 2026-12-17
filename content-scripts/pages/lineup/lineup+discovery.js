@@ -79,40 +79,53 @@ export const proposedLongShotTakersElementID = proposedContainerClass + "_LongSh
 export const formIndicatorclass = "form-indicator-top"
 
 ////////////////////// Navigation ///////////////////////////////
-export function hasActiveFormation() {
+// The game keeps all lineup tab contents mounted and switches tabs purely
+// with attribute changes (see navTabsObserver in work_dispatcher.js). The
+// mounted tab roots therefore usually cannot discriminate the active tab,
+// so the nav link text decides. Whenever exactly one known tab root is
+// mounted anyway (e.g. during initial rendering) it identifies the active
+// tab unambiguously and takes precedence over the nav link.
+const tabRootSelectors = [
+    "fw-formation",
+    "fw-set-pieces",
+    "fw-player-orders"
+]
+
+function isOnlyMountedTabRoot(selector) {
+    const mounted = tabRootSelectors.filter(root => document.querySelector(root) != null)
+    return mounted.length === 1 && mounted[0] === selector
+}
+
+function navLinkIsActive(expectedText) {
     const link = document.querySelector(activeTabLinkSelector);
     if (!link) {
-        console.debug(`hasActiveFormation: No link element`)
+        console.debug(`navLinkIsActive(${expectedText}): No link element`)
+        return false
     }
 
-    return link && link.textContent.trim() === "Formation";
+    return link.textContent.trim() === expectedText;
+}
+
+export function hasActiveFormation() {
+    return isOnlyMountedTabRoot("fw-formation") || navLinkIsActive("Formation");
 }
 
 export function hasActiveSetPieces() {
-    const link = document.querySelector(activeTabLinkSelector);
-    if (!link) {
-        console.debug(`hasActiveSetPieces: No link element`)
-    }
-
-    return link && link.textContent.trim() === "Set Pieces";
+    return isOnlyMountedTabRoot("fw-set-pieces") || navLinkIsActive("Set Pieces");
 }
 
 export function hasActivePlayerOrders() {
-    const link = document.querySelector(activeTabLinkSelector);
-    if (!link) {
-        console.debug(`hasActivePlayerOrders: No link element`)
-    }
-
-    return link && link.textContent.trim() === "Player Orders";
+    return isOnlyMountedTabRoot("fw-player-orders") || navLinkIsActive("Player Orders");
 }
 
 export function hasActiveTriggers() {
     const link = document.querySelector(activeTabLinkSelector);
     if (!link) {
         console.debug(`hasActiveTriggers: No link element`)
+        return false
     }
 
-    return link && link.textContent.trim().includes("Triggers")
+    return link.textContent.trim().includes("Triggers")
 }
 
 /////////////////////// Common //////////////////////////////////
