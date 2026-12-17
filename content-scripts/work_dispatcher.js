@@ -3,7 +3,7 @@ import * as uiUtils from "./ui_utils.js"
 import { processTags } from './tags.js'
 import { processAcademyButtons } from './pages/academy/academy_buttons.js'
 import { processAcademyPage } from "./pages/academy/academy.js"
-import { processFixturesPage } from './calendar.js'
+import { processFixturesPage } from './pages/fixtures/fixtures.js'
 import { processMatch } from './match.js'
 import { processPlayersPage } from './players.js'
 import { processLineupPage } from './pages/lineup/lineup.js'

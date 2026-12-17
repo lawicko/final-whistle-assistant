@@ -5,12 +5,13 @@ import * as discovery from "./lineup+discovery.js"
 import * as listUtils from "../../list_utils.js"
 import * as ui from "../../ui_utils.js"
 import * as utils from "../../utils.js"
+import { createUpdateSkipper } from "../../shared/update_skip.js"
 
-let skipPlayerOrdersTabUpdate = false
+const skipPlayerOrdersTabUpdate = createUpdateSkipper()
 
 export async function processPlayerOrdersTab(animate = false) {
-    if (skipPlayerOrdersTabUpdate) {
-        console.info(`${utils.version} ⚽♟️ Skipping player orders tab update (skipPlayerOrdersTabUpdate set to true)`)
+    if (skipPlayerOrdersTabUpdate.shouldSkip()) {
+        console.info(`${utils.version} ⚽♟️ Skipping player orders tab update (skipPlayerOrdersTabUpdate active)`)
         return
     }
     console.info(`${utils.version} ⚽♟️ Processing player orders tab...`)
@@ -38,12 +39,8 @@ export async function processPlayerOrdersTab(animate = false) {
     const formationListToolbar = document.querySelector(`.formation-list-toolbar`)
     if (formationListToolbar && !formationListToolbar.querySelector(`#${discovery.arroganceTresholdImputID}`)) {
         await common.insertArroganceTresholdInput(formationListToolbar, () => {
-            skipPlayerOrdersTabUpdate = true
-            document.startViewTransition(async () => {
+            skipPlayerOrdersTabUpdate.run(async () => {
                 await updatePage()
-                setTimeout(() => {
-                    skipPlayerOrdersTabUpdate = false
-                }, utils.DEBOUNCE_WAIT_MS_LATER)
             })
         })
     }
@@ -77,7 +74,7 @@ async function updatePage(animate) {
         var personalityDestinationContainer = row.querySelector("div.p-name")
         var personalities = profile['personalities']
         if (!personalities) {
-            console.debug(`No personalities in player profile for ${name}, skipping...`)
+            console.debug(`No personalities in player profile for ${personalityDestinationContainer.textContent}, skipping...`)
 
             ui.addNoDataSymbol(personalityDestinationContainer)
 

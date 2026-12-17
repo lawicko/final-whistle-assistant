@@ -2,7 +2,7 @@ import * as utils from "../../utils.js"
 import * as uiUtils from "../../ui_utils.js"
 import * as listUtils from "../../list_utils.js"
 import { addTableRowsHighlighting } from "../../row_highlight.js"
-import { processFixturesPage } from "../../calendar.js"
+import { processFixturesPage } from "../fixtures/fixtures.js"
 import { getCheckboxesDataFromDB, insertCheckboxesForData, removeCheckboxes } from "../../shared/checkboxes.js"
 import * as db from "../../db_access.js"
 import * as dbUtils from '../../db_utils.js'

@@ -5,12 +5,13 @@ import * as discovery from "./lineup+discovery.js"
 import * as listUtils from "../../list_utils.js"
 import * as ui from "../../ui_utils.js"
 import * as utils from "../../utils.js"
+import { createUpdateSkipper } from "../../shared/update_skip.js"
 
-let skipFormationTabUpdate = false
+const skipFormationTabUpdate = createUpdateSkipper()
 
 export async function processFormationTab(animate = false) {
-    if (skipFormationTabUpdate) {
-        console.info(`${utils.version} ⚽♟️ Skipping formation tab update (skipFormationTabUpdate set to true)`)
+    if (skipFormationTabUpdate.shouldSkip()) {
+        console.info(`${utils.version} ⚽♟️ Skipping formation tab update (skipFormationTabUpdate active)`)
         return
     }
     console.info(`${utils.version} ⚽♟️ Processing formation tab...`)
@@ -38,12 +39,8 @@ export async function processFormationTab(animate = false) {
     const formationListToolbar = document.querySelector(`.formation-list-toolbar`)
     if (formationListToolbar && !formationListToolbar.querySelector(`#${discovery.arroganceTresholdImputID}`)) {
         await common.insertArroganceTresholdInput(formationListToolbar, () => {
-            skipFormationTabUpdate = true
-            document.startViewTransition(async () => {
+            skipFormationTabUpdate.run(async () => {
                 await updatePage()
-                setTimeout(() => {
-                    skipFormationTabUpdate = false
-                }, utils.DEBOUNCE_WAIT_MS_LATER)
             })
         })
     }
@@ -76,7 +73,7 @@ async function updatePage(animate) {
         var personalityDestinationContainer = row.querySelector("div.p-name")
         var personalities = profile['personalities']
         if (!personalities) {
-            console.debug(`No personalities in player profile for ${name}, skipping...`)
+            console.debug(`No personalities in player profile for ${personalityDestinationContainer.textContent}, skipping...`)
 
             ui.addNoDataSymbol(personalityDestinationContainer)
 

@@ -5,12 +5,13 @@ import * as discovery from "./lineup+discovery.js"
 import * as ui from "../../ui_utils.js"
 import * as utils from "../../utils.js"
 import * as listUtils from "../../list_utils.js"
+import { createUpdateSkipper } from "../../shared/update_skip.js"
 
-let skipSetPiecesTabUpdate = false
+const skipSetPiecesTabUpdate = createUpdateSkipper()
 
 export async function processSetPiecesTab(animate = false) {
-    if (skipSetPiecesTabUpdate) {
-        console.info(`${utils.version} ⚽♟️ Skipping set pieces tab update (skipSetPiecesTabUpdate set to true)`)
+    if (skipSetPiecesTabUpdate.shouldSkip()) {
+        console.info(`${utils.version} ⚽♟️ Skipping set pieces tab update (skipSetPiecesTabUpdate active)`)
         return
     }
     console.info(`${utils.version} ⚽♟️ Processing set pieces tab...`)
@@ -37,8 +38,7 @@ export async function processSetPiecesTab(animate = false) {
     const formationListToolbar = document.querySelector(`.formation-list-toolbar`)
     if (formationListToolbar && !formationListToolbar.querySelector(`#${discovery.arroganceTresholdImputID}`)) {
         await common.insertArroganceTresholdInput(formationListToolbar, () => {
-            skipSetPiecesTabUpdate = true
-            document.startViewTransition(async () => {
+            skipSetPiecesTabUpdate.run(async () => {
                 let checkboxesData = await checkboxesModule.getCheckboxesDataFromDB()
                 const {
                     penaltyTakersData,
@@ -47,10 +47,6 @@ export async function processSetPiecesTab(animate = false) {
                     crossingPlayers,
                     longShootersData
                 } = await generateProposed(checkboxesData)
-
-                setTimeout(() => {
-                    skipSetPiecesTabUpdate = false
-                }, utils.DEBOUNCE_WAIT_MS_LATER)
             })
         })
     }
@@ -528,17 +524,13 @@ async function proposeAnchors(anchors) {
         }
         await db.putCheckboxes(cd)
 
-        skipSetPiecesTabUpdate = true
-        document.startViewTransition(async () => {
+        skipSetPiecesTabUpdate.run(async () => {
             removeProposedAnchorsControls()
             const proposed = await generateProposed(cd)
             const anchors = proposed.anchors
 
             const ignoreSportsmanship = cd["ignoreSportsmanshipForAnchors"] || false
             await calculateAndProposeAnchors(anchors, ignoreSportsmanship)
-            setTimeout(() => {
-                skipSetPiecesTabUpdate = false
-            }, utils.DEBOUNCE_WAIT_MS_LATER)
         })
     })
 
@@ -802,17 +794,13 @@ async function createComposureTresholdInput() {
         const penaltyTakersWithoutComposure = proposed.penaltyTakersWithoutComposure
         const ignoreComposureForPenaltyTakers = checkboxesData["ignoreComposureForPenaltyTakers"] || false
 
-        skipSetPiecesTabUpdate = true
-        document.startViewTransition(async () => {
+        skipSetPiecesTabUpdate.run(async () => {
             removeProposedPenaltyTakersControls()
             await calculateAndProposePenaltyTakers(
                 penaltyTakersData,
                 penaltyTakersWithoutComposure,
                 ignoreComposureForPenaltyTakers
             )
-            setTimeout(() => {
-                skipSetPiecesTabUpdate = false
-            }, utils.DEBOUNCE_WAIT_MS_LATER)
         })
     })
 
@@ -843,12 +831,8 @@ async function createIgnoreComposureCheckbox(identifier, callback) {
             cd[identifier] = false
         }
         await db.putCheckboxes(cd)
-        skipSetPiecesTabUpdate = true
-        document.startViewTransition(async () => {
+        skipSetPiecesTabUpdate.run(async () => {
             await callback(cd)
-            setTimeout(() => {
-                skipSetPiecesTabUpdate = false
-            }, utils.DEBOUNCE_WAIT_MS_LATER)
         })
     })
 
@@ -863,11 +847,7 @@ async function createIgnoreComposureCheckbox(identifier, callback) {
 }
 
 function disablePocessingAndRunAction(action) {
-    skipSetPiecesTabUpdate = true
-    document.startViewTransition(async () => {
+    skipSetPiecesTabUpdate.run(async () => {
         action()
-        setTimeout(() => {
-            skipSetPiecesTabUpdate = false
-        }, utils.DEBOUNCE_WAIT_MS_LATER)
     })
 }
