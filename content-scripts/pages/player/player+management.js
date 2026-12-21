@@ -14,7 +14,7 @@ export function addTrainingSimulationButtonIfNeeded() {
     const newButton = document.createElement('button')
     newButton.id = "TRAINING-SIMULATION-BUTTON"
     newButton.title = "Simulate the training progress with Badger"
-    newButton.className = 'btn btn-sm btn-secondary me-1'
+    newButton.className = 'btn btn-sm btn-outline-secondary rounded-0 me-1'
     newButton.textContent = 'Training simulation'; // Change this to whatever you want
     newButton.addEventListener('click', async () => {
         const text = integrationUtils.selectAllAsText()

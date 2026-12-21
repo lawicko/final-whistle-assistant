@@ -235,7 +235,8 @@ Here is an overview of features per page:
 
 ### /club (opponent)
 #### Squad
-- row highlighting
+- simple row highlighting (click)
+- advanced row highlighting (keyboard shortcuts)
 - checkboxes and additional info for players
 #### Fixtures
 - match data indicators
@@ -304,12 +305,15 @@ Here is an overview of features per page:
 - advanced development start year for players below 25 years of age
 - simple row highlight with a click
 - view mode footer moved above the results
-### Bids
+#### Bids
 - personalities relevant for the player's position
 - estimated potential (EP) for players below 21 years of age
 - advanced development start year for players below 25 years of age
 - custom binoculars for scouted players
-### Watchlist
+#### Watchlist
 - personalities relevant for the player's position
 - estimated potential (EP) for players below 21 years of age
 - advanced development start year for players below 25 years of age
+
+### other
+- league shortcuts on the top bar
