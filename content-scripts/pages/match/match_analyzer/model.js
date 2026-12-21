@@ -88,6 +88,11 @@ export const stepKinds = {
     OFFSIDE_FLAG: "OFFSIDE_FLAG",
     UNFAVORED_REQUEST: "UNFAVORED_REQUEST",
     DECIDED_RESTART: "DECIDED_RESTART",
+    // Outcome markers for the report's goal and miss rows. They carry no
+    // skill judgment (absent from actionSkillMap) and keep the event order
+    // identical to the report instead of annotating the shot step.
+    GOAL: "GOAL",
+    MISS: "MISS",
 }
 
 /**

@@ -591,12 +591,11 @@ describe("analysis page renderer", () => {
     // The onMessage mock's call log does not reliably persist between tests,
     // so the listener is captured the first time the module is imported.
     let analysisListener = null
-    async function renderFixtureIntoPage(fixtureName, options = {}) {
+    async function renderAnalysisIntoPage(analysisData, options = {}) {
         await import("../../src/analysis.js")
         if (!analysisListener) {
             analysisListener = globalThis.browser.runtime.onMessage.addListener.mock.calls[0][0]
         }
-        const analysisData = parseMatch(loadFixture(fixtureName))
         const roster = options.roster || (options.squads
             ? Object.entries(options.squads).flatMap(([team, players]) =>
                 (players || []).map(player => ({ ...player, team })))
@@ -622,9 +621,12 @@ describe("analysis page renderer", () => {
         Object.assign(reportPositions.byName, tracked.byName)
         analysisData.playerPositionsById = reportPositions.byId
         analysisData.playerPositionsByName = reportPositions.byName
-        if (options.theme) analysisData.theme = options.theme
         document.body.replaceChildren()
         analysisListener({ type: "render", analysisData })
+    }
+
+    async function renderFixtureIntoPage(fixtureName, options = {}) {
+        return renderAnalysisIntoPage(parseMatch(loadFixture(fixtureName)), options)
     }
 
     it("renders parsed events into the page", async () => {
@@ -668,6 +670,296 @@ describe("analysis page renderer", () => {
         const balonSummaries = [...document.querySelectorAll("#resultContainer details > summary")].map(s => s.textContent)
         const balonFoulSummary = balonSummaries.find(s => s.includes("foul, attack over"))
         expect(balonFoulSummary).toMatch(/foul by .+ \[/)
+    })
+
+    it("explains a clearance after a block or a counter attack in the overview", async () => {
+        const player = (name, id) => createPlayerRef({ name, id })
+        const jens = player("Jens Lehmann", "3")
+
+        const blocked = createOpportunity({ minute: 15, team: "Potion Drinkers" })
+        blocked.outcome = "CLEARED"
+        const attack = createPhase("MIDFIELD")
+        attack.steps.push(
+            { kind: stepKinds.PASS, actors: [player("Sylwiusz Tułodziecki", "1"), player("Anatol Szeloch", "2")], quality: "poor", passTypes: ["high"] },
+            { kind: stepKinds.BLOCK, actors: [], what: "pass" },
+        )
+        const loose = createPhase("MIDFIELD")
+        loose.steps.push(
+            { kind: stepKinds.FREE_BALL, actors: [] },
+            { kind: stepKinds.CONTROL, actors: [jens] },
+            { kind: stepKinds.CLEARANCE, actors: [jens], actor: jens, action: "cleared" },
+        )
+        blocked.phases.push(attack, loose)
+
+        const counter = createOpportunity({ minute: 2, team: "WL Szczecin" })
+        counter.outcome = "CLEARED"
+        const counterAttack = createPhase("COUNTER_ATTACK")
+        counterAttack.steps.push(
+            { kind: stepKinds.PASS, actors: [player("Piotr Sałaj", "4"), player("Sylwester Majdziński", "5")], quality: "decent", passTypes: ["high"] },
+        )
+        const counterMidfield = createPhase("MIDFIELD")
+        const zem = player("Matěj Zemánek", "6")
+        counterMidfield.steps.push(
+            { kind: stepKinds.CLEARANCE, actors: [zem], actor: zem, action: "cleared" },
+        )
+        counter.phases.push(counterAttack, counterMidfield)
+
+        // A goalkeeper resolution after a counter attack carries the same
+        // context (drinkers minute 25).
+        const caught = createOpportunity({ minute: 25, team: "Potion Drinkers" })
+        caught.outcome = "CAUGHT"
+        const caPhase = createPhase("COUNTER_ATTACK")
+        caPhase.steps.push(
+            { kind: stepKinds.PASS, actors: [player("Judasz Kędziorek", "7"), player("Ayoub Cervantes", "8")], quality: "decent", passTypes: ["low"] },
+        )
+        const gaPhase = createPhase("GOAL_ATTEMPT")
+        const keeper = player("Maciej Potulski", "9")
+        gaPhase.steps.push(
+            { kind: stepKinds.SHOT, actors: [player("Jens Lehmann", "13")], quality: "excellent", variant: "normal" },
+            { kind: stepKinds.GK_EFFORT, actors: [keeper], actor: keeper, quality: "brilliant", positioning: "in a decent spot" },
+            { kind: stepKinds.GK_OUTCOME, actors: [keeper], action: "caught" },
+        )
+        caught.phases.push(caPhase, gaPhase)
+
+        await renderAnalysisIntoPage({ events: [blocked, counter, caught] })
+
+        const summaries = [...document.querySelectorAll("#resultContainer details > summary")].map(s => s.textContent)
+        expect(summaries[0]).toContain("cleared by Jens Lehmann (midfield) after a blocked pass")
+        expect(summaries[1]).toContain("cleared by Matěj Zemánek (midfield) after a counter attack")
+        expect(summaries[2]).toContain("caught by Maciej Potulski after a counter attack")
+
+        // The block renders with the new report's single-line wording; the
+        // free-ball step has no line of its own.
+        const stepTexts = [...document.querySelectorAll("#resultContainer .ma-step")].map(s => s.textContent)
+        expect(stepTexts).toContain("The pass is blocked.")
+        expect(stepTexts.some(t => t.includes("now free"))).toBe(false)
+    })
+
+    it("renders combined tackle lines, italic modifiers, miss markers and OM badges", async () => {
+        const receiver = createPlayerRef({ name: "Krzysztof Chołody", id: "10" })
+        const tackler = createPlayerRef({ name: "Sławomir Rybarczyk", id: "11" })
+        const shooter = createPlayerRef({ name: "Barnaba Kobylarczyk", id: "12" })
+
+        const opportunity = createOpportunity({ minute: 60, team: "Legion Lublin F.C." })
+        opportunity.outcome = "MISSED"
+        const phase = createPhase("GOAL_ATTEMPT")
+        phase.steps.push(
+            { kind: stepKinds.PASS, actors: [receiver, shooter], quality: "good", passTypes: ["low", "unfavoured safe"] },
+            { kind: stepKinds.RECEPTION, actors: [receiver], quality: "good", tackler, tackleQuality: "decent" },
+            { kind: stepKinds.TACKLE, actors: [tackler], quality: "decent", combined: true },
+            { kind: stepKinds.SHOT, actors: [shooter], actor: shooter, quality: "superb", variant: "long" },
+            { kind: stepKinds.MISS, actors: [shooter] },
+        )
+        opportunity.phases.push(phase)
+
+        await renderAnalysisIntoPage({ events: [opportunity] }, {
+            roster: [{ id: "12", name: "Barnaba Kobylarczyk", team: "Legion Lublin F.C.", position: "OM" }],
+        })
+
+        // PASS + combined RECEPTION line + SHOT line + MISS line; the
+        // combined TACKLE gets no line of its own.
+        const stepLines = [...document.querySelectorAll("#resultContainer .ma-step")]
+        expect(stepLines).toHaveLength(4)
+        const receptionLine = stepLines[1]
+        expect(receptionLine.textContent).toContain("Krzysztof Chołody made good reception, Sławomir Rybarczyk made decent tackle")
+        expect(receptionLine.querySelectorAll("a[href*='/en/player/']").length).toBe(2)
+
+        // Pass-type modifiers render in italic.
+        const em = stepLines[0].querySelector("em")
+        expect(em).not.toBeNull()
+        expect(em.textContent).toBe("low unfavoured safe")
+
+        // Quality labels carry their denomination classes ("good" = denom5,
+        // "superb" = denom7), colored via analysis.css + custom tag colors.
+        expect(stepLines[0].querySelector(".quality-denom.denom5")?.textContent).toBe("good")
+        expect(stepLines[2].querySelector(".quality-denom.denom7")?.textContent).toBe("superb")
+
+        // The miss is its own final line; the overview says just "missed"
+        // (no invented "wide") and badges the shooter with OM.
+        expect(stepLines[2].textContent).toContain("made superb long shot")
+        expect(stepLines[2].textContent).not.toContain("missed")
+        expect(stepLines[3].textContent).toContain("Barnaba Kobylarczyk")
+        expect(stepLines[3].textContent).toContain("misses")
+        const summary = document.querySelector("#resultContainer details > summary")
+        expect(summary.textContent).toContain("— missed —")
+        expect(summary.textContent).not.toContain("wide")
+        expect(summary.querySelector(".posBadge.pos-OM")).not.toBeNull()
+    })
+
+    it("renders the goal row as a goal marker", async () => {
+        const scorer = createPlayerRef({ name: "Horacy Jędryka", id: "30" })
+        const opportunity = createOpportunity({ minute: 7, team: "Legion Lublin F.C." })
+        opportunity.outcome = "GOAL"
+        const phase = createPhase("GOAL_ATTEMPT")
+        phase.steps.push(
+            { kind: stepKinds.SHOT, actors: [scorer], actor: scorer, quality: "weak", variant: "normal" },
+            { kind: stepKinds.GOAL, actors: [scorer] },
+        )
+        opportunity.phases.push(phase)
+
+        await renderAnalysisIntoPage({ events: [opportunity] })
+
+        const lines = [...document.querySelectorAll("#resultContainer .ma-step")].map(s => s.textContent)
+        expect(lines).toHaveLength(2)
+        expect(lines[0]).toContain("made weak shot")
+        expect(lines[1]).toBe("⚽ GOAL!")
+        // The overview resolves from the real shot, quality included, and
+        // colors both the player link and the embedded quality.
+        const summary = document.querySelector("#resultContainer details > summary")
+        expect(summary.textContent).toContain("scored by Horacy Jędryka (weak shot)")
+        expect(summary.querySelector("a.player-name")).not.toBeNull()
+        expect(summary.querySelector(".quality-denom.denom3")?.textContent).toBe("weak")
+    })
+
+    it("renders positioning indicators in italic", async () => {
+        const opportunity = createOpportunity({ minute: 1, team: "Potion Drinkers" })
+        opportunity.outcome = "CAUGHT"
+        const phase = createPhase("GOAL_ATTEMPT")
+        const keeper = createPlayerRef({ name: "Maciej Potulski", id: "9" })
+        phase.steps.push(
+            { kind: stepKinds.ASSISTANCE, actors: [createPlayerRef({ name: "A", id: "1" })], quality: "good", positioning: "out of position" },
+            { kind: stepKinds.GK_EFFORT, actors: [keeper], actor: keeper, quality: "excellent", positioning: "in a decent spot" },
+            { kind: stepKinds.GK_OUTCOME, actors: [keeper], action: "caught" },
+        )
+        opportunity.phases.push(phase)
+
+        await renderAnalysisIntoPage({ events: [opportunity] })
+
+        const ems = [...document.querySelectorAll("#resultContainer .ma-step em")].map(e => e.textContent)
+        expect(ems).toEqual(["out of position", "in a decent spot"])
+    })
+
+    it("keeps the penalty outcome at the end of the event", async () => {
+        const taker = createPlayerRef({ name: "Danko Tintor", id: "20" })
+        const keeper = createPlayerRef({ name: "Lasota Krajewski", id: "21" })
+        const opportunity = createOpportunity({ minute: 83, team: "Luxtorpeda FC" })
+        opportunity.outcome = "MISSED"
+        const phase = createPhase("PENALTY_KICK")
+        phase.steps.push(
+            { kind: stepKinds.SHOT, actors: [taker], actor: taker, penalty: true, angleOnly: true, taker: true },
+            { kind: stepKinds.SHOT, actors: [taker], actor: taker, quality: "poor", variant: "normal" },
+            { kind: stepKinds.GK_EFFORT, actors: [keeper], actor: keeper, quality: "excellent", positioning: "in a decent spot" },
+            { kind: stepKinds.MISS, actors: [taker] },
+        )
+        opportunity.phases.push(phase)
+
+        await renderAnalysisIntoPage({ events: [opportunity] })
+
+        const lines = [...document.querySelectorAll("#resultContainer .ma-step")].map(s => s.textContent)
+        expect(lines[0]).toContain("Danko Tintor takes a penalty")
+        expect(lines[1]).toContain("made poor shot")
+        expect(lines[1]).not.toContain("missed")
+        expect(lines[2]).toContain("effort to prevent goal")
+        expect(lines[3]).toContain("Danko Tintor misses")
+        // The overview is unchanged: the miss resolves from the real shot.
+        const summary = document.querySelector("#resultContainer details > summary")
+        expect(summary.textContent).toContain("missed — shot by Danko Tintor (poor penalty)")
+        expect(summary.querySelector(".quality-denom.denom2")?.textContent).toBe("poor")
+    })
+
+    it("colors beyond-awesome quality labels with the awesome denomination", async () => {
+        const scorer = createPlayerRef({ name: "Scorer", id: "40" })
+        const opportunity = createOpportunity({ minute: 1, team: "Team X" })
+        opportunity.outcome = "GOAL"
+        const phase = createPhase("GOAL_ATTEMPT")
+        phase.steps.push(
+            { kind: stepKinds.SHOT, actors: [scorer], actor: scorer, quality: "legendary", variant: "normal" },
+            { kind: stepKinds.GOAL, actors: [scorer] },
+        )
+        opportunity.phases.push(phase)
+
+        await renderAnalysisIntoPage({ events: [opportunity] })
+
+        const quality = document.querySelector("#resultContainer .ma-step .quality-denom")
+        expect(quality?.className).toBe("quality-denom denom9")
+        expect(quality.textContent).toBe("legendary")
+    })
+
+    it("styles quality denominations semibold with a dotted underline", () => {
+        const css = fs.readFileSync(path.resolve(process.cwd(), "src/analysis.css"), "utf8")
+        expect(css).toMatch(/\.quality-denom\s*\{[^}]*font-weight:\s*600;[^}]*text-decoration-line:\s*underline;[^}]*text-decoration-style:\s*dotted;/s)
+    })
+
+    it("styles player names with the accent color and semibold weight", () => {
+        const css = fs.readFileSync(path.resolve(process.cwd(), "src/analysis.css"), "utf8")
+        expect(css).toMatch(/\.player-name\s*\{[^}]*color:\s*rgb\(212, 230, 181\);[^}]*font-weight:\s*600;[^}]*text-decoration-line:\s*none;/s)
+        expect(css).toMatch(/\.player-name:hover\s*\{[^}]*text-decoration-line:\s*underline;/s)
+    })
+
+    it("uses the new wording for considered options and dribbles past", async () => {
+        const chavez = createPlayerRef({ name: "Mitchell Chavez", id: "50" })
+        const carreras = createPlayerRef({ name: "Carlos Eduardo Carreras", id: "51" })
+        const opportunity = createOpportunity({ minute: 1, team: "Porajow" })
+        const phase = createPhase("MIDFIELD")
+        phase.steps.push(
+            { kind: stepKinds.CONTROL, actors: [chavez], considered: true },
+            { kind: stepKinds.DRIBBLE, actors: [chavez, carreras], quality: "brilliant", dribblesPast: true },
+        )
+        opportunity.phases.push(phase)
+
+        await renderAnalysisIntoPage({ events: [opportunity] })
+
+        const lines = [...document.querySelectorAll("#resultContainer .ma-step")]
+        expect(lines[0].textContent).toBe("Mitchell Chavez looks up for options")
+        expect(lines[1].textContent).toBe("Mitchell Chavez dribbles past Carlos Eduardo Carreras (brilliant)")
+        expect(lines[1].querySelector(".quality-denom.denom8")?.textContent).toBe("brilliant")
+    })
+
+    it("renders position move targets as position badges", async () => {
+        const player = createPlayerRef({ name: "Tymoteusz Pabisiak", id: "60", position: "LM" })
+        const event = createMatchEvent(eventTypes.ORDER, {
+            minute: 60,
+            team: "Porajow",
+            orderType: orderTypes.POSITION_MOVE,
+            player,
+            newPosition: "LW",
+        })
+
+        await renderAnalysisIntoPage({ events: [event] })
+
+        const container = document.querySelector("#resultContainer")
+        expect(container.textContent).toContain("was moved to LW")
+        // The current position and the move target both render as badges.
+        expect(container.querySelector(".posBadge.pos-LM")?.textContent).toBe("LM")
+        expect(container.querySelector(".posBadge.pos-LW")?.textContent).toBe("LW")
+    })
+
+    it("leads order events with the team", async () => {
+        const player = createPlayerRef({ name: "Boguchwał Węgrzyniak", id: "61", position: "LM" })
+        const event = createMatchEvent(eventTypes.ORDER, {
+            minute: 1,
+            team: "Radioactive",
+            orderType: orderTypes.ISOLATE,
+            player,
+        })
+
+        await renderAnalysisIntoPage({ events: [event] })
+
+        const container = document.querySelector("#resultContainer")
+        expect(container.textContent).toContain("Radioactive issued order — Isolate player: Boguchwał Węgrzyniak")
+        expect(container.textContent).not.toContain("Issued order —")
+        expect(container.querySelector(".engine-team")?.textContent).toBe("Radioactive")
+    })
+
+    it("mentions a corner before a goal in the overview", async () => {
+        const taker = createPlayerRef({ name: "Klementyn Grzymski", id: "70" })
+        const scorer = createPlayerRef({ name: "Tadeusz Kalczyński", id: "71", position: "CB" })
+        const opportunity = createOpportunity({ minute: 7, team: "Radioactive" })
+        opportunity.outcome = "GOAL"
+        const corner = createPhase("CORNER")
+        corner.steps.push({ kind: stepKinds.CONTROL, actors: [taker] })
+        const goalAttempt = createPhase("GOAL_ATTEMPT")
+        goalAttempt.steps.push(
+            { kind: stepKinds.SHOT, actors: [scorer], actor: scorer, quality: "good", variant: "normal" },
+            { kind: stepKinds.GOAL, actors: [scorer] },
+        )
+        opportunity.phases.push(corner, goalAttempt)
+
+        await renderAnalysisIntoPage({ events: [opportunity] })
+
+        const summary = document.querySelector("#resultContainer details > summary")
+        expect(summary.textContent).toContain("scored by Tadeusz Kalczyński")
+        expect(summary.textContent).toContain("(good shot) after a corner")
     })
 
     it("badges substitute entrants and card events on the events tab", async () => {
@@ -734,8 +1026,11 @@ describe("analysis page renderer", () => {
         await renderFixtureIntoPage("2026.12.13.eagles.match")
 
         const summaries = [...document.querySelectorAll("#resultContainer details > summary")]
-        const missed = summaries.find(s => s.textContent.includes("missed wide"))
+        // The outcome label is just "missed": neither the legacy nor the v2
+        // report should claim a "wide" miss without the report saying so.
+        const missed = summaries.find(s => s.textContent.includes("— missed —"))
         expect(missed).toBeDefined()
+        expect(missed.textContent).not.toContain("wide")
         // Same player-link styling as the other resolutions ("cleared by",
         // "saved by", "foul by").
         expect(missed.textContent).toContain("shot by Felix Arias")
@@ -749,20 +1044,9 @@ describe("analysis page renderer", () => {
         expect(document.body.textContent).toContain("\u{1F635} ")
     })
 
-    it("applies the theme probed from the game page", async () => {
-        await renderFixtureIntoPage("2026.11.20.madfighters.match", {
-            theme: {
-                background: "rgb(18, 32, 18)",
-                color: "rgb(230, 230, 210)",
-                link: "rgb(150, 190, 120)",
-            },
-        })
-
-        const style = document.getElementById("theme-overrides")
-        expect(style).not.toBeNull()
-        expect(style.textContent).toContain("background-color: rgb(18, 32, 18)")
-        expect(style.textContent).toContain("color: rgb(230, 230, 210)")
-        expect(style.textContent).toContain("a { color: rgb(150, 190, 120)")
+    it("uses the analyzer background color", () => {
+        const css = fs.readFileSync(path.resolve(process.cwd(), "src/analysis.css"), "utf8")
+        expect(css).toMatch(/body\s*\{[^}]*background-color:\s*#222b23;/s)
     })
 
     it("renders awards and goal assists", async () => {

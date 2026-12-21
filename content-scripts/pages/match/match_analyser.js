@@ -259,6 +259,19 @@ export function mergedPlayerByName(playerByName, reportNameIds = {}) {
  */
 export async function analyseMatch(matchReportAsString, skillProvider = null, options = {}) {
     const analysisData = parseMatch(matchReportAsString)
+    return analyseParsedMatch(analysisData, skillProvider, options)
+}
+
+/**
+ * Same pipeline as analyseMatch() but starts from an already parsed
+ * analysisData ({ events, warnings, teams }), e.g. produced by the new match
+ * page report parser.
+ * @param {Object} analysisData parsed report events
+ * @param {Object} [skillProvider] overrides the database-backed provider
+ * @param {Object} [options] { matchDate, squads }
+ * @returns {Object} { events, warnings, teams, performance, awards, ... }
+ */
+export async function analyseParsedMatch(analysisData, skillProvider = null, options = {}) {
     const { playerTeamsById, playerByName } = squadLookups(options.squads)
     if (Object.keys(playerTeamsById).length === 0) {
         console.warn("analyseMatch: no squads in options — player teams are unknown " +

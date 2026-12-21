@@ -97,7 +97,12 @@ export function readBlockLines(block) {
                 current.text += `{P${index}}`
                 // A SUB position annotation right after the anchor is consumed
                 // by the anchor itself; skip it so it is not duplicated in text.
-                const next = child.nextSibling
+                // Angular inserts comment nodes between the anchor and the SUB,
+                // so skip those first.
+                let next = child.nextSibling
+                while (next && next.nodeType === 8) {
+                    next = next.nextSibling
+                }
                 if (next && next.nodeType === 1 && next.tagName === "SUB") {
                     child = next
                 }

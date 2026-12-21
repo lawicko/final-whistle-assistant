@@ -6,6 +6,8 @@ import { processAcademyPage } from "./pages/academy/academy.js"
 import { processFixturesPage } from './pages/fixtures/fixtures.js'
 import { ownClubFixturesTableQuery } from './pages/fixtures/fixtures+discovery.js'
 import { processMatch } from './pages/match/match.js'
+import { processMatchV2 } from './pages/match_v2/match_v2.js'
+import { isNewMatchPage } from './pages/match_v2/match_v2+discovery.js'
 import { processPlayersPage } from './pages/players/players.js'
 import { processLineupPage } from './pages/lineup/lineup.js'
 import { processPlayerPage } from './pages/player/player.js'
@@ -22,7 +24,9 @@ const observationConfig = { attributes: false, childList: true, subtree: true, c
 
 // Elements whose insertion/removal should not trigger page processing (tooltips, hovercards, loading indicators)
 const skipSelectors = [
+    "ngb-modal-window",
     "ngb-popover-window",
+    "ngb-tooltip-window",
     "div.hovercard-detail",
     "div.ngx-spinner",
     "div.ngx-bar",
@@ -253,7 +257,15 @@ const debouncedProcessLeaguePage = makeDebouncedWithReconnect(
 const debouncedProcessMatchPage = makeDebouncedWithReconnect(
     async () => {
         if (await dbUtils.isFeatureEnabled(dbUtils.FeatureFlagsKeys.MatchDataGathering)) {
-            await processMatch();
+            // The game has two match page versions: the legacy one and the new
+            // match-report-v2 page (Classic and Modern share one DOM). Route
+            // by the presence of the new page's root element; the legacy
+            // processor stays untouched for the old version.
+            if (isNewMatchPage()) {
+                await processMatchV2()
+            } else {
+                await processMatch();
+            }
         }
         await setNavBarItems()
     }, utils.DEBOUNCE_WAIT_MS, uiUtils.alwaysPresentNode, observationConfig, universalObserver

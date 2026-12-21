@@ -727,3 +727,86 @@ div:has(> div.conditional-toolbar-actions) {
   padding: 3px 10px;
   cursor: pointer;
 }
+
+/* New match page: guidance popover pointing at the control the user needs to
+   click next. Fixed position near the target button, pointer-events none so
+   it never blocks the page. */
+#fw-match-v2-guidance {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 9999;
+  max-width: 280px;
+  background: rgba(30, 30, 30, 0.95);
+  color: #eee;
+  border: 1px solid #888;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+/* Arrow on top of the guidance popover, pointing up at the target button.
+   A rotated square with the same background and the outer borders, so it
+   reads as part of the popover outline. Hidden in fallback position (no
+   concrete target) and while the target needs scrolling into view. */
+#fw-match-v2-guidance::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  background: rgba(30, 30, 30, 0.95);
+  border-left: 1px solid #888;
+  border-top: 1px solid #888;
+}
+
+#fw-match-v2-guidance.fallback::before,
+#fw-match-v2-guidance.no-arrow::before {
+  display: none;
+}
+
+/* Highlight on the button the guidance refers to */
+.fw-match-v2-guidance-target {
+  outline: 2px solid #8cc;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Scroll direction indicator for offscreen guidance targets: a chevron pinned
+   to the viewport edge, bouncing toward the target. Independent of the guide
+   popover; hidden as soon as the target scrolls into view. */
+#fw-match-v2-scroll-indicator {
+  position: fixed;
+  left: 50%;
+  z-index: 9999;
+  width: 0;
+  height: 0;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  pointer-events: none;
+}
+
+#fw-match-v2-scroll-indicator.below {
+  bottom: 16px;
+  border-top: 12px solid #8cc;
+  animation: fwScrollIndicatorDown 1s ease-in-out infinite;
+}
+
+#fw-match-v2-scroll-indicator.above {
+  top: 16px;
+  border-bottom: 12px solid #8cc;
+  animation: fwScrollIndicatorUp 1s ease-in-out infinite;
+}
+
+@keyframes fwScrollIndicatorDown {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(6px); }
+}
+
+@keyframes fwScrollIndicatorUp {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-6px); }
+}

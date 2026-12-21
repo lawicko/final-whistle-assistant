@@ -41,7 +41,7 @@ export async function processPlayedMatches(playedMatchesContainers, config) {
             const matchID = utils.lastPathComponent(matchLinkElement.href)
 
             const matchDataFromStorage = await db.getMatch(matchID) ?? {}
-            const progress = calculateDataGatheringProgressForMatch(matchDataFromStorage)
+            const progress = await calculateDataGatheringProgressForMatch(matchDataFromStorage)
             const dotSpan = createProgressDot(progress)
 
             if (existingIndicator) {

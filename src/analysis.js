@@ -15,6 +15,45 @@ function normalizedPlayerName(name) {
     return String(name).toLowerCase().replace(/\s+/g, " ").trim()
 }
 
+// describeStep wraps pass-type modifiers (low, unfavoured, safe, accurate…)
+// in these sentinels; renderTextWithPlayers turns the wrapped segment into
+// an italic <em> while player linking runs on the plain segments.
+const MODIFIER_START = "\u0001"
+const MODIFIER_END = "\u0002"
+
+// Action quality denominations, denom1 (awful) → denom9 (awesome) — the same
+// numbering as utils.denomination() and the game's denom classes. describeStep
+// wraps colored quality labels in these sentinels; renderTextWithPlayers
+// renders them as .quality-denom.denomN spans (default colors in analysis.css).
+const QUALITY_START = "\u0003"
+const QUALITY_END = "\u0004"
+
+// Position annotations (e.g. the target of a position move order) render as
+// position badges via the same sentinel mechanism.
+const POSITION_START = "\u0005"
+const POSITION_END = "\u0006"
+const DENOMINATION_LABELS = ["awful", "poor", "weak", "decent", "good", "excellent", "superb", "brilliant", "awesome"]
+// Report bands beyond the skill scale reuse the awesome denomination color.
+const BEYOND_AWESOME_LABELS = ["masterful", "unbelievable", "legendary"]
+
+/**
+ * @param {String} label quality label
+ * @returns {Number} denomination 1-9, or 0 when the label has no denomination
+ */
+function denominationForLabel(label) {
+    const index = DENOMINATION_LABELS.indexOf(label)
+    if (index !== -1) return index + 1
+    return BEYOND_AWESOME_LABELS.includes(label) ? DENOMINATION_LABELS.length : 0
+}
+
+/**
+ * Wraps a denominated quality label in the quality sentinels so the renderer
+ * colors it; other labels pass through unchanged.
+ */
+function qualityText(label) {
+    return denominationForLabel(label) ? `${QUALITY_START}${label}${QUALITY_END}` : label
+}
+
 browser.runtime.onMessage.addListener((msg) => {
     if (msg.type === "render") {
         const indicator = document.getElementById("activity-indicator")
@@ -28,29 +67,11 @@ browser.runtime.onMessage.addListener((msg) => {
             return
         }
 
-        applyTheme(analysisData.theme)
         playerPositionsById = analysisData.playerPositionsById || {}
         playerPositionsByName = analysisData.playerPositionsByName || {}
         renderAnalysis(analysisData)
     }
 })
-
-/**
- * Applies the theme colors probed from the game page (the site supports
- * several themes), falling back to the static stylesheet when absent.
- */
-function applyTheme(theme) {
-    if (!theme || (!theme.background && !theme.color && !theme.link)) return
-    document.getElementById("theme-overrides")?.remove()
-    const style = document.createElement('style')
-    style.id = "theme-overrides"
-    style.textContent = [
-        theme.background ? `body { background-color: ${theme.background}; }` : null,
-        theme.color ? `body { color: ${theme.color}; }` : null,
-        theme.link ? `a { color: ${theme.link}; }` : null,
-    ].filter(Boolean).join("\n")
-    document.head.appendChild(style)
-}
 
 function renderAnalysis(analysisData) {
     const tabBar = document.createElement('div')
@@ -241,6 +262,20 @@ function renderEvent(event) {
     element.appendChild(minuteElement)
     element.appendChild(document.createTextNode(" "))
 
+    if (event.type === "ORDER") {
+        // Orders lead with the team: "Radioactive issued order — …".
+        if (event.team) {
+            const teamElement = document.createElement('span')
+            teamElement.classList.add('engine-team')
+            teamElement.textContent = event.team
+            element.appendChild(teamElement)
+            element.appendChild(document.createTextNode(" "))
+        }
+        element.appendChild(document.createTextNode("issued order — "))
+        element.appendChild(renderTextWithPlayers(describeOrder(event), simpleEventRefs(event)))
+        return element
+    }
+
     const description = describeSimpleEvent(event)
     element.appendChild(renderTextWithPlayers(description, simpleEventRefs(event)))
     if (event.team) {
@@ -286,6 +321,7 @@ function renderOpportunity(event) {
 
         for (const step of phase.steps) {
             const stepLine = renderStepLine(step)
+            if (!stepLine) continue
             stepLine.classList.add("ma-step")
             phaseElement.appendChild(stepLine)
             insertBR(phaseElement)
@@ -324,7 +360,7 @@ const outcomeLabels = {
     FREE_KICK_CONCEDED: "free kick conceded",
     PENALTY_CONCEDED: "penalty conceded",
     OFFSIDE: "offside",
-    MISSED: "missed wide",
+    MISSED: "missed",
     POST: "off the post",
 }
 
@@ -622,7 +658,8 @@ function renderAwardPointsBadge(points) {
 
 const POSITION_BADGE_CLASSES = new Set([
     "GK", "FW",
-    "LM", "RM", "CM", "DM", "AM",
+    "LM", "RM", "CM", "DM", "AM", "OM",
+    "LW", "RW",
     "LB", "RB", "CB", "LWB", "RWB",
     "SUB",
 ])
@@ -645,7 +682,10 @@ function positionBadgeElement(position) {
  * Player name followed by one badge per position played in the report.
  */
 function appendPlayerLabelWithBadges(parent, player) {
-    parent.appendChild(document.createTextNode(player.name || player.id))
+    const name = document.createElement("span")
+    name.className = "player-name"
+    name.textContent = player.name || player.id
+    parent.appendChild(name)
     for (const position of player.positions || []) {
         parent.appendChild(document.createTextNode(" "))
         parent.appendChild(positionBadgeElement(position))
@@ -719,8 +759,35 @@ function skillLabel(action) {
     return null
 }
 
+/**
+ * What happened before the given step ended the opportunity: a corner, a
+ * counter attack or a block earlier in the opportunity. Lets the overview
+ * explain e.g. why a defending player is the one clearing the ball, that a
+ * goal or save came after a corner, or after a counter attack.
+ */
+function resolutionContext(event, found) {
+    const contexts = []
+    for (const phase of event.phases || []) {
+        const isResolutionPhase = phase === found.phase
+        // The resolution phase's own zone is already shown as a label for
+        // clearances.
+        if (phase.type === "CORNER" && !isResolutionPhase) contexts.push("a corner")
+        if (phase.type === "COUNTER_ATTACK" && !isResolutionPhase) contexts.push("a counter attack")
+        for (const step of phase.steps || []) {
+            if (step === found.step) {
+                return contexts.length ? `after ${contexts.join(" and ")}` : null
+            }
+            if (step.kind === "BLOCK") contexts.push(`a blocked ${step.what || "play"}`)
+        }
+        if (isResolutionPhase) break
+    }
+    return contexts.length ? `after ${contexts.join(" and ")}` : null
+}
+
 function shotDescription(step, phaseType) {
-    const quality = step.quality ? `${step.quality} ` : ""
+    // The quality is embedded in the overview resolution text; wrap it in the
+    // quality sentinels so it gets the denomination coloring as well.
+    const quality = step.quality ? `${qualityText(step.quality)} ` : ""
     if (phaseType === "LONG_SHOT") return `${quality}long shot`
     if (phaseType === "PENALTY_KICK") return `${quality}penalty`
     const variant = step.variant && step.variant !== "normal" ? `${step.variant} shot` : "shot"
@@ -741,19 +808,29 @@ function describeResolution(event) {
             if (assister && assister.name !== found.step.actor?.name) {
                 description += `, assisted by ${assister.name}`
             }
-            return description + ")"
+            description += ")"
+            const context = resolutionContext(event, found)
+            if (context) description += ` ${context}`
+            return description
         }
         case "SAVED":
         case "CAUGHT": {
             const found = lastStepOfKind(event, "GK_EFFORT")
-            return found ? `${event.outcome === "CAUGHT" ? "caught" : "saved"} by ${found.step.actor?.name || "?"}` : null
+            if (!found) return null
+            let description = `${event.outcome === "CAUGHT" ? "caught" : "saved"} by ${found.step.actor?.name || "?"}`
+            const context = resolutionContext(event, found)
+            if (context) description += ` ${context}`
+            return description
         }
         case "CLEARED":
         case "CORNER_CONCEDED": {
             const clearance = lastStepOfKind(event, "CLEARANCE")
             if (clearance) {
                 const zone = phaseZoneLabels[clearance.phase.type]
-                return `cleared by ${clearance.step.actor?.name || "?"}${zone ? ` (${zone})` : ""}`
+                let description = `cleared by ${clearance.step.actor?.name || "?"}${zone ? ` (${zone})` : ""}`
+                const context = resolutionContext(event, clearance)
+                if (context) description += ` ${context}`
+                return description
             }
             const gkCorner = lastStepOfKind(event, "GK_OUTCOME")
             if (gkCorner && gkCorner.step.action === "corner") {
@@ -773,7 +850,10 @@ function describeResolution(event) {
         case "POST": {
             const found = lastStepOfKind(event, "SHOT")
             if (!found || found.step.angleOnly) return null
-            return `shot by ${found.step.actor?.name || "?"} (${shotDescription(found.step, found.phase.type)})`
+            let description = `shot by ${found.step.actor?.name || "?"} (${shotDescription(found.step, found.phase.type)})`
+            const context = resolutionContext(event, found)
+            if (context) description += ` ${context}`
+            return description
         }
         default:
             return null
@@ -797,8 +877,6 @@ function phaseLabel(type) {
 
 function describeSimpleEvent(event) {
     switch (event.type) {
-        case "ORDER":
-            return describeOrder(event)
         case "TIRED":
             return `${event.player?.name || "?"} looks tired.`
         case "VERY_TIRED":
@@ -830,7 +908,7 @@ function describeSimpleEvent(event) {
 
 const orderVerbs = {
     SUBSTITUTION: (e) => `${e.playerOut?.name || "?"} was substituted with ${e.playerIn?.name || "?"}`,
-    POSITION_MOVE: (e) => `${e.player?.name || "?"} was moved to ${e.newPosition}`,
+    POSITION_MOVE: (e) => `${e.player?.name || "?"} was moved to ${e.newPosition ? `${POSITION_START}${e.newPosition}${POSITION_END}` : "?"}`,
     POSITION_SWITCH: (e) => `${e.playerA?.name || "?"} switched position with ${e.playerB?.name || "?"}`,
     MENTALITY_CHANGE: (e) => `Change mentality to ${e.value}`,
     PREFERRED_SIDE: (e) => `Change preferred side to ${e.value}`,
@@ -845,7 +923,7 @@ const orderVerbs = {
 
 function describeOrder(event) {
     const verb = orderVerbs[event.orderType]
-    return verb ? `Issued order — ${verb(event)}.` : `Issued order (${event.orderType}).`
+    return verb ? `${verb(event)}.` : `(${event.orderType}).`
 }
 
 function describeShootoutKick(event) {
@@ -862,33 +940,65 @@ function describeStep(step) {
     const actorNames = (step.actors || []).map(a => a?.name || "?")
     const name0 = actorNames[0] || "?"
     const name1 = actorNames[1] || ""
-    const q = (label) => label ? ` [${label}]` : ""
+    const q = (label) => {
+        if (!label) return ""
+        // Denominated qualities get a colored span; labels without a
+        // denomination stay plain. No square brackets around the label.
+        return ` ${qualityText(label)}`
+    }
 
     switch (step.kind) {
-        case "PASS":
-            return `${name0} attempted ${step.passTypes?.join(" ") || ""}${q(step.quality)} pass to ${name1}`
-        case "RECEPTION":
-            return `${name0} made${q(step.quality)} reception${step.controlled ? " and took control of the ball" : ""}`
+        case "PASS": {
+            const modifiers = (step.passTypes || []).join(" ")
+            const modifierText = modifiers ? `${MODIFIER_START}${modifiers}${MODIFIER_END}` : ""
+            return `${name0} attempted ${modifierText}${q(step.quality)} pass to ${name1}`
+        }
+        case "RECEPTION": {
+            // Combined reception+tackle rows render on one line; the tackler
+            // rides along on the reception step (see the v2 report parser).
+            const tackle = step.tackler ? `, ${step.tackler.name} made${q(step.tackleQuality)} tackle` : ""
+            return `${name0} made${q(step.quality)} reception${step.controlled ? " and took control of the ball" : ""}${tackle}`
+        }
         case "TACKLE":
             return `${name0} made${q(step.quality)} tackle`
-        case "ASSISTANCE":
-            return `${name0} got${q(step.quality)} assistance, and was ${step.positioning}`
+        case "ASSISTANCE": {
+            const positioning = step.positioning ? `${MODIFIER_START}${step.positioning}${MODIFIER_END}` : ""
+            return `${name0} got${q(step.quality)} assistance, and was ${positioning}`
+        }
         case "CONTROL":
+            if (step.firstToBall) return `${name0} gets to the ball first and takes control`
             if (step.pressured) return `${name0} was pressured to make a rushed play`
-            if (step.considered) return `${name0} considered his options`
+            if (step.considered) return `${name0} looks up for options`
             return `${name0} ${step.close ? "was close and " : ""}took control of the ball`
-        case "DRIBBLE":
-            return `${name0} made${q(step.quality)} dribble${step.controlled ? " and took control of the ball" : `, ${name1} made tackle`}`
-        case "SHOT":
-            if (step.angleOnly) {
-                if (step.penalty) return `${name0} is preparing for penalty kick`
-                if (step.oneOnOne) return `${name0} has one on one with the keeper`
-                return `${name0} has a${q(step.angle)} angle`
+        case "DRIBBLE": {
+            if (step.dribblesPast) {
+                const quality = step.quality ? ` (${qualityText(step.quality)})` : ""
+                return `${name0} dribbles past ${name1}${quality}`
             }
-            return `${name0} made${q(step.quality)} ${step.variant && step.variant !== "normal" ? step.variant + " " : ""}shot`
-        case "GK_EFFORT":
+            const tackle = step.tackler ? `, ${step.tackler.name} made${q(step.tackleQuality)} tackle` : ""
+            return `${name0} made${q(step.quality)} dribble${step.controlled ? " and took control of the ball" : ""}${tackle}`
+        }
+        case "SHOT": {
+            let description
+            if (step.angleOnly) {
+                if (step.penalty) description = step.taker ? `${name0} takes a penalty` : `${name0} is preparing for penalty kick`
+                else if (step.oneOnOne) description = `${name0} has one on one with the keeper`
+                else description = `${name0} has a${q(step.angle)} angle`
+            } else {
+                description = `${name0} made${q(step.quality)} ${step.variant && step.variant !== "normal" ? step.variant + " " : ""}shot`
+            }
+            return description
+        }
+        // Outcome markers from the report's goal/miss rows (v2 parser).
+        case "GOAL":
+            return "⚽ GOAL!"
+        case "MISS":
+            return `${name0} misses`
+        case "GK_EFFORT": {
             if (step.pressured) return `${name0} is under a lot of pressure right now`
-            return `${name0} was ${step.positioning}, and made${q(step.quality)} effort to prevent goal`
+            const positioning = step.positioning ? `${MODIFIER_START}${step.positioning}${MODIFIER_END}` : ""
+            return `${name0} was ${positioning}, and made${q(step.quality)} effort to prevent goal`
+        }
         case "GK_OUTCOME":
             return `${name0} ${{
                 caught: "managed to get hold of the ball",
@@ -901,7 +1011,10 @@ function describeStep(step) {
         case "INTERCEPTION":
             return `${name0} intercepted the ball`
         case "BLOCK":
-            return `The ${step.what} was blocked by the opponent player!`
+            // The new match report says just "The pass is blocked." — the
+            // old two-line "was blocked by the opponent player!" +
+            // "The ball is now free!" wording is not used.
+            return `The ${step.what} is blocked.`
         case "FREE_BALL":
             return `The ball is now free!`
         case "FOUL":
@@ -914,8 +1027,11 @@ function describeStep(step) {
             return `Offside trap was attempted by the defense team.`
         case "OFFSIDE_FLAG":
             return `Assistant referee signaled the offside flag.`
-        case "UNFAVORED_REQUEST":
-            return `${name0} was requested to send unfavored ${step.passTypes?.join(" ") || ""} pass`
+        case "UNFAVORED_REQUEST": {
+            const modifiers = (step.passTypes || []).join(" ")
+            const modifierText = modifiers ? `${MODIFIER_START}${modifiers}${MODIFIER_END} ` : ""
+            return `${name0} was requested to send unfavored ${modifierText}pass`
+        }
         case "DECIDED_RESTART":
             return `${name0} has decided to restart the attack`
         default:
@@ -927,13 +1043,41 @@ function describeStep(step) {
  * Renders a step description, replacing player name occurrences with links.
  */
 function renderStepLine(step) {
+    // Combined steps (e.g. the tackle half of a reception+tackle row) are
+    // rendered inside the previous step's line. Free-ball steps stay in the
+    // model (outcome and context) but have no line of their own — the new
+    // report shows only the block.
+    if (step.combined || step.kind === "FREE_BALL") return null
     const text = describeStep(step)
-    const refs = [...(step.actors || [])].filter(r => r && r.name)
+    const refs = [...(step.actors || []), step.tackler].filter(r => r && r.name)
     return renderTextWithPlayers(text, refs)
 }
 
 function renderTextWithPlayers(text, playerRefs = []) {
     const span = document.createElement('span')
+    const segments = text.split(/(\u0001[^\u0002]*\u0002|\u0003[^\u0004]*\u0004|\u0005[^\u0006]*\u0006)/)
+    for (const segment of segments) {
+        if (!segment) continue
+        if (segment.startsWith(MODIFIER_START)) {
+            const em = document.createElement("em")
+            em.textContent = segment.slice(MODIFIER_START.length, -MODIFIER_END.length)
+            span.appendChild(em)
+        } else if (segment.startsWith(QUALITY_START)) {
+            const label = segment.slice(QUALITY_START.length, -QUALITY_END.length)
+            const quality = document.createElement("span")
+            quality.className = `quality-denom denom${denominationForLabel(label)}`
+            quality.textContent = label
+            span.appendChild(quality)
+        } else if (segment.startsWith(POSITION_START)) {
+            span.appendChild(positionBadgeElement(segment.slice(POSITION_START.length, -POSITION_END.length)))
+        } else {
+            appendLinkedText(span, segment, playerRefs)
+        }
+    }
+    return span
+}
+
+function appendLinkedText(span, text, playerRefs) {
     let remainder = text
     let guard = 0
     while (guard++ < 50) {
@@ -970,6 +1114,7 @@ function renderTextWithPlayers(text, playerRefs = []) {
 
 function createPlayerLink(player) {
     const playerLink = document.createElement('a')
+    playerLink.classList.add("player-name")
     playerLink.textContent = player.name
     if (player.id) {
         playerLink.href = "https://www.finalwhistle.org/en/player/" + player.id

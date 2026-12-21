@@ -1,5 +1,5 @@
 body {
-    background-color: #3e463e;
+    background-color: #222b23;
     font-family: system-ui;
     color: white;
     padding: 1rem;
@@ -31,8 +31,7 @@ details > summary {
 }
 
 .ma-marker {
-    font-weight: 700;
-    color: #d6c096;
+    font-style: italic;
 }
 
 .ma-step {
@@ -143,12 +142,43 @@ details > summary {
 .posBadge.pos-RM,
 .posBadge.pos-CM,
 .posBadge.pos-DM,
-.posBadge.pos-AM { background: #a3862d; }
+.posBadge.pos-AM,
+.posBadge.pos-OM,
+.posBadge.pos-LW,
+.posBadge.pos-RW { background: #a3862d; }
 .posBadge.pos-LB,
 .posBadge.pos-RB,
 .posBadge.pos-CB,
 .posBadge.pos-LWB,
 .posBadge.pos-RWB { background: #2e7f8c; }
+
+/* Player names (event steps, overview resolutions and the performance tab),
+   also overriding the theme link color. Underline only on mouseover. */
+.player-name {
+    color: rgb(212, 230, 181);
+    font-weight: 600;
+    text-decoration-line: none;
+}
+.player-name:hover {
+    text-decoration-line: underline;
+}
+
+/* Action quality denominations (awful → awesome). Defaults match the game's
+   tag colors (background/assistant.js). */
+.quality-denom {
+    font-weight: 600;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+}
+.quality-denom.denom1 { color: #c96a68; }
+.quality-denom.denom2 { color: #afb248; }
+.quality-denom.denom3 { color: #33cccc; }
+.quality-denom.denom4 { color: #ffffff; }
+.quality-denom.denom5 { color: #dcc6c6; }
+.quality-denom.denom6 { color: #ff99cc; }
+.quality-denom.denom7 { color: #ff9966; }
+.quality-denom.denom8 { color: #ff8833; }
+.quality-denom.denom9 { color: #db6612; }
 
 .performanceNoData {
     opacity: 0.7;

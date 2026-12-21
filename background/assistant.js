@@ -3,13 +3,11 @@ import {
     formatError,
     getStoredString,
     isEmpty,
-    lastPathComponent,
     optionsStorage,
     storage,
     version
 } from '../content-scripts/core/utils.js';
 
-import { calculateDataGatheringProgressForMatch } from '../content-scripts/shared/match_utils.js'
 import { checkDataIntegrityFor } from './data_integrity.js'
 import { getDB, initDB } from './database.js'
 
@@ -282,7 +280,6 @@ async function handleMigrationAndBumpLocalDataVersion(localStorageVersion) {
 // menus
 const parentMenuID = "parentMenu"
 const colorPlayerRowMenuID = "colorPlayerRowMenuID"
-const analyseRowMenuID = "analyseRowMenuID"
 const clearAllRowsOnThisPageMenuID = "clearAllRowsOnThisPageMenuID"
 const clearAllRowsOnThisPageMenuAction = "clearAllRowsOnThisPageMenuAction"
 const clearAllRowHighlightsMenuID = "clearAllRowHighlightsMenuID"
@@ -308,21 +305,6 @@ const playerRowColorRaw = {
 // Handle clicks on the menu
 async function handleContextMenuClicked(info, tab) {
     switch (info.menuItemId) {
-        case analyseRowMenuID:
-            console.info("contextMenus.onClicked analyseRowMenuID")
-
-            try {
-                // Ask the content script in that tab for info
-                const analysisData = await browser.tabs.sendMessage(tab.id, {
-                    type: "parseMatch"
-                });
-
-                // console.info("Received parsed match:", analysisData);
-                openNewTabWithAnalysisData(analysisData)
-            } catch (err) {
-                console.error("Could not get info from tab:", err);
-            }
-            break
         case clearAllRowsOnThisPageMenuID:
             console.info("contexMenus.onClicked clearAllRowsOnThisPageMenuID")
             browser.tabs.sendMessage(tab.id, { action: clearAllRowsOnThisPageMenuAction })
@@ -593,16 +575,6 @@ const abelfwFilter = { url: [{ hostContains: "abelfw.org" }] }
 
 async function handleNav(tabId, url) {
     console.info(`🧭 Navigation in tab ${tabId}: ${url}`)
-
-    const isOnMatchPage = url.includes("match/")
-    let progress = 0
-    if (isOnMatchPage) {
-        const matchID = lastPathComponent(url)
-        const matchDataFromStorage = await getDB().matches.get(matchID) ?? {}
-        progress = calculateDataGatheringProgressForMatch(matchDataFromStorage) ?? 0
-    }
-    // TODO: change the progress to 100
-    browser.contextMenus.update(analyseRowMenuID, { enabled: isOnMatchPage && progress >= 75 })
     browser.tabs.sendMessage(tabId, { url: url })
 }
 
@@ -820,14 +792,6 @@ async function handleInstalled(details) {
     });
 
     // Create submenu items
-    browser.contextMenus.create({
-        id: analyseRowMenuID,
-        parentId: parentMenuID,
-        title: "Analyse match",
-        contexts: ["all"],
-        enabled: false
-    });
-
     browser.contextMenus.create({
         id: colorPlayerRowMenuID,
         parentId: parentMenuID,

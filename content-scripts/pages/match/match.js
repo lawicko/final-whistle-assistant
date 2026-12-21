@@ -256,7 +256,7 @@ function readStatsRow(row) {
     return { title: title, home: homeValue, away: awayValue }
 }
 
-function processMatchPlayers(matchData) {
+export function processMatchPlayers(matchData) {
     const rows = []
     function getMatchPlayer(matchId, teamId, opponentId, opponentName, player) {
         let mPlayer = {
@@ -307,7 +307,7 @@ function processMatchPlayers(matchData) {
     return rows
 }
 
-function formatTacticsLabel(label) {
+export function formatTacticsLabel(label) {
     return label.trim().toLowerCase().replace(/\s+/g, "_")
 }
 
@@ -436,7 +436,7 @@ async function processIntoLineup(players, isFinishingLineup) {
     return lineup
 }
 
-async function saveInjuriesAndMinutesPlayedForLineups(lineups, date) {
+export async function saveInjuriesAndMinutesPlayedForLineups(lineups, date) {
     console.info(`🤕⏱️ Processing injuries and minutes played`)
 
     const allPlayers = [...lineups.home, ...lineups.away]
@@ -568,7 +568,6 @@ async function analysisDataFromMatchID(matchID) {
         matchDate: matchDataFromStorage.date,
         squads: squadsFromMatchData(matchDataFromStorage, matchPlayers)
     });
-    analysisData.theme = probeTheme();
     analysisData.teamDetails = teamDetailsFromMatchData(matchDataFromStorage);
     return analysisData
 }
@@ -580,7 +579,7 @@ async function analysisDataFromMatchID(matchID) {
  * teamId, immune to players being sold or fired later. The saved lineups are
  * only the fallback for records written before matchPlayers existed.
  */
-function squadsFromMatchData(matchData, matchPlayers) {
+export function squadsFromMatchData(matchData, matchPlayers) {
     const squads = {}
     const teamNameById = {
         [String(matchData.homeTeamID)]: matchData.homeTeamName,
@@ -671,7 +670,7 @@ function fillMissingPositionsFromLineups(squads, matchData) {
  * details saved with the match record, for the club flag decoration in the
  * popup and the analyzer.
  */
-function teamDetailsFromMatchData(matchData) {
+export function teamDetailsFromMatchData(matchData) {
     const teamDetails = {}
     if (matchData.homeTeamName && matchData.homeTeamDetails) {
         teamDetails[matchData.homeTeamName] = matchData.homeTeamDetails
@@ -681,40 +680,3 @@ function teamDetailsFromMatchData(matchData) {
     }
     return teamDetails
 }
-
-/**
- * Reads the active theme colors of the game page so the analyzer tab can
- * match its look (the site supports several themes).
- */
-function probeTheme() {
-    const background = pageBackgroundColor();
-    return {
-        background,
-        color: background ? getComputedStyle(document.body).color : null,
-        link: background ? (document.querySelector("a") ? getComputedStyle(document.querySelector("a")).color : null) : null,
-    };
-}
-
-function pageBackgroundColor() {
-    for (const element of [document.body, document.documentElement]) {
-        if (!element) continue;
-        const color = getComputedStyle(element).backgroundColor;
-        if (color && color !== "rgba(0, 0, 0, 0)" && color !== "transparent") {
-            return color;
-        }
-    }
-    return null;
-}
-
-browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.type === "parseMatch") {
-        (async () => {
-            const matchID = utils.lastPathComponent(window.location.href);
-            const analysisData = await analysisDataFromMatchID(matchID)
-            // console.info("analyseMatch result:", analysisData);
-            sendResponse(analysisData);
-        })();
-
-        return true; // keep channel open for async sendResponse
-    }
-})

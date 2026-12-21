@@ -38,8 +38,11 @@ function isIncomplete(record, matchDate) {
  *   listed player's data has arrived, the user dismissed the popup, or the
  *   popup failed internally. The match page uses it to reveal the Analyze
  *   button, so analysis stays possible in every case.
+ * @param {Object} [options] - set keepPopupOnComplete to leave the popup in
+ *   the DOM when the list empties, so the caller can turn it into an Analyze
+ *   button instead of the popup disappearing. Dismissal always removes it.
  */
-export async function showMissingSkillsPopup(matchDate, squads = null, teamDetails = null, onComplete = null) {
+export async function showMissingSkillsPopup(matchDate, squads = null, teamDetails = null, onComplete = null, options = {}) {
     try {
         if (!squads || Object.keys(squads).length === 0) {
             console.warn("Missing-skills popup: no squads scraped for this match — nothing to collect, " +
@@ -129,7 +132,9 @@ export async function showMissingSkillsPopup(matchDate, squads = null, teamDetai
                 updateTitle()
                 if (itemsById.size === 0) {
                     clearInterval(pollHandle)
-                    popup.remove()
+                    if (!options.keepPopupOnComplete) {
+                        popup.remove()
+                    }
                     if (onComplete) onComplete()
                 }
             } catch (error) {
